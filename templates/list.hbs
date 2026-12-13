@@ -1,0 +1,43 @@
+<div class="nrb-list" role="region" aria-label="{{localize 'NRB.Title'}}">
+  {{#if isEmpty}}
+  <div class="nrb-empty">
+    <i class="fa-regular fa-trash-can" inert></i>
+    <p>{{localize "NRB.Empty.Title"}}</p>
+    <p class="hint">{{localize "NRB.Empty.Text"}}</p>
+  </div>
+  {{else}}
+  <div class="nrb-empty nrb-no-match" hidden>
+    <i class="fa-solid fa-magnifying-glass" inert></i>
+    <p>{{localize "NRB.NoMatch"}}</p>
+  </div>
+  {{/if}}
+  {{#each days}}
+  <section class="nrb-day">
+    <h3>{{label}}</h3>
+    <ol>
+      {{#each entries}}
+      <li class="nrb-entry {{#if active}}active{{/if}}" data-entry-id="{{id}}">
+        <input type="checkbox" id="nrb-check-{{id}}" aria-label="{{checkLabel}}" {{checked checked}}>
+        <button type="button" class="nrb-open" id="nrb-open-{{id}}" data-action="inspect"
+                {{#if active}}aria-current="true"{{/if}}>
+          <span class="nrb-image"><i class="{{icon}}" inert></i>{{#if img}}<img src="{{img}}" alt="" loading="lazy">{{/if}}</span>
+          <span class="nrb-text">
+            <span class="nrb-title">{{title}}</span>
+            <span class="nrb-place">{{type}}{{#if type}}{{#if place}} · {{/if}}{{/if}}{{place}}</span>
+          </span>
+          <span class="nrb-who">
+            <span class="nrb-user">{{user}}</span>
+            <time data-tooltip-text="{{dateTime}}">{{time}}</time>
+          </span>
+        </button>
+        <button type="button" class="nrb-restore" id="nrb-restore-{{id}}" data-action="restoreEntry"
+                aria-label="{{restoreLabel}}" {{disabled busy}}>
+          <i class="fa-solid {{#if busy}}fa-spinner fa-spin{{else}}fa-trash-arrow-up{{/if}}" inert></i>
+          <span>{{localize "NRB.Action.Restore"}}</span>
+        </button>
+      </li>
+      {{/each}}
+    </ol>
+  </section>
+  {{/each}}
+</div>

@@ -1,0 +1,10 @@
+<div class="nrb-toolbar">
+  <input type="search" name="nrb-search" value="{{filter.text}}" placeholder="{{localize 'NRB.Search'}}"
+         aria-label="{{localize 'NRB.Search'}}" autocomplete="off">
+  <select name="nrb-category" aria-label="{{localize 'NRB.Filter'}}">
+    <option value="">{{localize "NRB.AllCategories"}}</option>
+    {{#each categories}}
+    <option value="{{id}}" {{#if selected}}selected{{/if}}>{{localize label}}</option>
+    {{/each}}
+  </select>
+</div>

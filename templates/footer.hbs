@@ -1,0 +1,11 @@
+<footer class="nrb-footer">
+  {{#if checkedCount}}
+  <span>{{checkedLabel}}</span>
+  <button type="button" data-action="restoreChecked"><i class="fa-solid fa-trash-arrow-up" inert></i> <span>{{localize "NRB.Action.Restore"}}</span></button>
+  <button type="button" data-action="removeChecked"><i class="fa-solid fa-trash" inert></i> <span>{{localize "NRB.Action.Remove"}}</span></button>
+  <button type="button" data-action="uncheck"><span>{{localize "NRB.Action.Uncheck"}}</span></button>
+  {{else}}
+  <span>{{usage}}</span>
+  <button type="button" data-action="emptyBin" {{disabled isEmpty}}><i class="fa-regular fa-trash-can" inert></i> <span>{{localize "NRB.Action.Empty"}}</span></button>
+  {{/if}}
+</footer>

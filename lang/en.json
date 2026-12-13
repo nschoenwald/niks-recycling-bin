@@ -1,0 +1,176 @@
+{
+  "NRB": {
+    "Title": "Recycling Bin",
+    "Search": "Search name, type, place or user",
+    "Filter": "Show only",
+    "AllCategories": "Everything",
+    "Today": "Today",
+    "Yesterday": "Yesterday",
+    "Restored": "Restored",
+    "Usage": "{count} entries · {size}",
+    "UsageOne": "1 entry · {size}",
+    "Checked": "{count} selected",
+    "CheckAll": "Select all",
+    "CheckEntry": "Select {name}",
+    "RestoreEntry": "Restore {name}",
+    "NoMatch": "Nothing matches your search.",
+    "Json": "Data (JSON)",
+    "JsonCut": "… The rest isn't shown. \"Copy JSON\" copies everything.",
+    "Copied": "JSON copied to the clipboard.",
+    "EmptyFolder": "Only the folder itself was deleted. Its contents moved elsewhere, so it comes back empty.",
+    "Trouble": {
+      "browser": "The Recycling Bin can't save deleted documents in the world right now. They are kept in this browser until it works again.",
+      "memory": "The Recycling Bin can't save deleted documents. What is deleted now can only be restored until you reload or close this tab."
+    },
+    "OnlyHere": "Only in this browser",
+    "Empty": {
+      "Title": "Nothing here yet",
+      "Text": "What gets deleted while you are connected shows up here."
+    },
+    "Summary": {
+      "Container": "{type} {name} with {count} documents",
+      "ContainerOne": "{type} {name} with 1 document",
+      "Same": "{count} {type}",
+      "Mixed": "{count} documents"
+    },
+    "Action": {
+      "Restore": "Restore",
+      "RestoreAll": "Restore all",
+      "RestoreChecked": "Restore selected ({count})",
+      "Remove": "Remove",
+      "Empty": "Empty bin",
+      "Uncheck": "Clear selection",
+      "CopyJson": "Copy JSON",
+      "Close": "Close",
+      "CloseDetails": "Close details"
+    },
+    "Fact": {
+      "Type": "Type",
+      "Place": "Was in",
+      "Contains": "Contains",
+      "DeletedBy": "Deleted by",
+      "DeletedAt": "Deleted",
+      "Size": "Size",
+      "Stored": "Stored"
+    },
+    "Remove": {
+      "Title": "Remove from the bin",
+      "One": "Remove \"{name}\" from the bin?",
+      "Many": "Remove {count} entries from the bin?",
+      "All": "Remove all {count} entries from the bin, including those hidden by the search?",
+      "Final": "What is removed here can't be restored anymore.",
+      "FinalShared": "What is removed here can't be restored anymore, not by other GMs either."
+    },
+    "Report": {
+      "One": "\"{name}\" was restored.",
+      "All": "{count} documents were restored.",
+      "Partly": "{restored} documents were restored, {failed} were not: {reason} The console has the details.",
+      "None": "Nothing was restored: {reason} It is still in the bin, and the console has the details."
+    },
+    "Reason": {
+      "Refused": "Foundry, the game system or a module refused to create it.",
+      "Dependency": "The folder or parent document it belongs to could not be restored.",
+      "Parent": "The document it belongs to no longer exists.",
+      "NoData": "The stored data is missing."
+    },
+    "Problem": {
+      "Title": "Before restoring",
+      "More": "{names} and {count} more",
+      "idInUse": {
+        "Title": "Already exists",
+        "Text": "{count} {type} with the same ID already exist in the original place.",
+        "copy": "Restore as a copy with a new ID. Links to the original won't lead to the copy.",
+        "skip": "Don't restore"
+      },
+      "parentInBin": {
+        "Title": "\"{name}\" was deleted too",
+        "Text": "These documents were part of \"{name}\", which is also in the bin.",
+        "restore": "Restore \"{name}\" first",
+        "skip": "Don't restore these documents"
+      },
+      "parentGone": {
+        "Title": "Nowhere to go",
+        "Text": "The document these were part of no longer exists, and it isn't in the bin. They can't be restored, but you can copy their data."
+      },
+      "parentSkipped": {
+        "Title": "Parent not restored",
+        "Text": "The document these are part of can't be restored, so they can't either."
+      },
+      "folderInBin": {
+        "Title": "Folder \"{name}\" was deleted too",
+        "Text": "These documents were in the folder \"{name}\", which is also in the bin.",
+        "restore": "Restore the folder, without the rest of its contents",
+        "top": "Put them at the top level"
+      },
+      "folderGone": {
+        "Title": "Folder no longer exists",
+        "Text": "The folder of these documents is gone. They will be put at the top level."
+      },
+      "packMissing": {
+        "Title": "Compendium \"{pack}\" is missing",
+        "Text": "The compendium was deleted, or its module is turned off.",
+        "world": "Restore into the world",
+        "skip": "Don't restore"
+      },
+      "packGone": {
+        "Title": "Compendium \"{pack}\" is missing",
+        "Text": "These documents can only be restored inside this compendium. You can copy their data."
+      },
+      "packLocked": {
+        "Title": "Compendium \"{pack}\" is locked",
+        "Text": "Unlock the compendium in the sidebar first, then restore these documents again."
+      },
+      "notAllowed": {
+        "Title": "Not allowed",
+        "Text": "You don't have permission to create {type}. A Gamemaster can change this in the permission configuration, or restore them in their own bin."
+      }
+    },
+    "Category": {
+      "actors": "Actors and items",
+      "scenes": "Scenes and their contents",
+      "journals": "Journals",
+      "tables": "Tables and cards",
+      "audio": "Audio",
+      "macros": "Macros",
+      "folders": "Folders",
+      "other": "Adventures and others",
+      "combat": "Combat",
+      "effects": "Active effects",
+      "chat": "Chat messages"
+    },
+    "Settings": {
+      "Categories": {
+        "Name": "What to remember",
+        "Label": "Choose types",
+        "Hint": "Choose which kinds of deleted documents go into the bin.",
+        "Intro": "This applies to documents that are deleted on their own. What belongs to a deleted document, like the active effects of an actor, is always kept with it."
+      },
+      "Compendiums": {
+        "Name": "Remember compendium documents",
+        "Hint": "Also keep documents that are deleted from compendiums."
+      },
+      "Storage": {
+        "Name": "Where to keep deleted documents",
+        "Hint": "In the world, all GMs share one bin. It is stored in a compendium that only GMs can see. In the browser, every GM has their own bin, which is lost when the browser's data is cleared.",
+        "World": "In the world",
+        "Browser": "In each GM's browser"
+      },
+      "Days": {
+        "Name": "Keep for days",
+        "Hint": "Older entries are removed automatically. 0 keeps them without an age limit."
+      },
+      "Entries": {
+        "Name": "Maximum number of entries",
+        "Hint": "The oldest entries are removed first. One deletion is one entry, no matter how many documents it contains."
+      },
+      "Megabytes": {
+        "Name": "Maximum size in MB",
+        "Hint": "The oldest entries are removed first. The newest one always stays."
+      }
+    },
+    "Keybinding": {
+      "Name": "Open or close the Recycling Bin",
+      "Hint": "Shows what was deleted in this world."
+    }
+  }
+}

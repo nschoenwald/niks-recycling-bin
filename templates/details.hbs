@@ -1,0 +1,55 @@
+<div class="nrb-details" {{#if details}}data-entry-id="{{details.id}}" role="region" aria-label="{{details.title}}"{{else}}hidden{{/if}}>
+  {{#with details}}
+  <header>
+    <h3>{{title}}</h3>
+    <button type="button" class="icon fa-solid fa-xmark" data-action="closeDetails"
+            aria-label="{{localize 'NRB.Action.CloseDetails'}}" data-tooltip></button>
+  </header>
+  <div class="nrb-details-body">
+    {{#if records}}
+    <label class="nrb-all"><input type="checkbox" class="nrb-check-all"> <span>{{localize "NRB.CheckAll"}}</span></label>
+    <ol class="nrb-records">
+      {{#each records}}
+      <li class="nrb-record {{#if active}}active{{/if}} {{#if restored}}restored{{/if}}" data-index="{{index}}">
+        <input type="checkbox" id="nrb-record-check-{{index}}" aria-label="{{checkLabel}}" {{checked checked}} {{disabled restored}}>
+        <button type="button" class="nrb-open" id="nrb-record-{{index}}" data-action="inspectRecord" {{disabled restored}}
+                {{#if active}}aria-current="true"{{/if}}>
+          <i class="{{icon}}" inert></i>
+          <span class="nrb-title">{{name}}</span>
+          <span class="nrb-place">{{#if restored}}{{localize "NRB.Restored"}}{{else}}{{type}}{{/if}}</span>
+        </button>
+      </li>
+      {{/each}}
+    </ol>
+    <h4>{{name}}</h4>
+    {{/if}}
+    {{#if img}}
+    <div class="nrb-preview"><i class="{{icon}}" inert></i><img src="{{img}}" alt="" loading="lazy"></div>
+    {{/if}}
+    <dl>
+      {{#each facts}}
+      <dt>{{localize label}}</dt>
+      <dd>{{value}}</dd>
+      {{/each}}
+    </dl>
+    {{#if emptyFolder}}<p class="hint">{{localize "NRB.EmptyFolder"}}</p>{{/if}}
+    <details class="nrb-json" data-sync="json">
+      <summary>{{localize "NRB.Json"}}</summary>
+      <pre tabindex="0"></pre>
+    </details>
+  </div>
+  <footer>
+    <button type="button" data-action="restoreEntry" {{disabled busy}}>
+      <i class="fa-solid fa-trash-arrow-up" inert></i>
+      <span>{{#if records}}{{localize "NRB.Action.RestoreAll"}}{{else}}{{localize "NRB.Action.Restore"}}{{/if}}</span>
+    </button>
+    {{#if records}}
+    <button type="button" data-action="restoreRecords" disabled>
+      <i class="fa-solid fa-list-check" inert></i> <span></span>
+    </button>
+    {{/if}}
+    <button type="button" data-action="copyJson"><i class="fa-solid fa-copy" inert></i> <span>{{localize "NRB.Action.CopyJson"}}</span></button>
+    <button type="button" data-action="removeEntry" {{disabled busy}}><i class="fa-solid fa-trash" inert></i> <span>{{localize "NRB.Action.Remove"}}</span></button>
+  </footer>
+  {{/with}}
+</div>

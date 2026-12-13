@@ -1,0 +1,12 @@
+<div class="nrb-category-list">
+  <p class="hint">{{localize "NRB.Settings.Categories.Intro"}}</p>
+  {{#each categories}}
+  <div class="form-group">
+    <label for="nrb-category-{{id}}">{{localize label}}</label>
+    <div class="form-fields">
+      <input type="checkbox" id="nrb-category-{{id}}" name="{{id}}" {{checked checked}}>
+    </div>
+    <p class="hint">{{types}}</p>
+  </div>
+  {{/each}}
+</div>

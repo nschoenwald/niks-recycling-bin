@@ -1,0 +1,176 @@
+{
+  "NRB": {
+    "Title": "Papierkorb",
+    "Search": "Name, Typ, Ort oder Benutzer suchen",
+    "Filter": "Nur anzeigen",
+    "AllCategories": "Alles",
+    "Today": "Heute",
+    "Yesterday": "Gestern",
+    "Restored": "Wiederhergestellt",
+    "Usage": "{count} Einträge · {size}",
+    "UsageOne": "1 Eintrag · {size}",
+    "Checked": "{count} ausgewählt",
+    "CheckAll": "Alle auswählen",
+    "CheckEntry": "{name} auswählen",
+    "RestoreEntry": "{name} wiederherstellen",
+    "NoMatch": "Nichts passt zur Suche.",
+    "Json": "Daten (JSON)",
+    "JsonCut": "… Der Rest wird nicht angezeigt. „JSON kopieren“ kopiert alles.",
+    "Copied": "JSON in die Zwischenablage kopiert.",
+    "EmptyFolder": "Nur der Ordner selbst wurde gelöscht. Sein Inhalt wurde verschoben, daher kommt der Ordner leer zurück.",
+    "Trouble": {
+      "browser": "Der Papierkorb kann gelöschte Dokumente gerade nicht in der Welt speichern. Sie bleiben in diesem Browser, bis es wieder funktioniert.",
+      "memory": "Der Papierkorb kann gelöschte Dokumente nicht speichern. Was jetzt gelöscht wird, lässt sich nur wiederherstellen, bis dieser Tab neu geladen oder geschlossen wird."
+    },
+    "OnlyHere": "Nur in diesem Browser",
+    "Empty": {
+      "Title": "Noch nichts hier",
+      "Text": "Was gelöscht wird, während du verbunden bist, erscheint hier."
+    },
+    "Summary": {
+      "Container": "{type} {name} mit {count} Dokumenten",
+      "ContainerOne": "{type} {name} mit 1 Dokument",
+      "Same": "{count} {type}",
+      "Mixed": "{count} Dokumente"
+    },
+    "Action": {
+      "Restore": "Wiederherstellen",
+      "RestoreAll": "Alles wiederherstellen",
+      "RestoreChecked": "Auswahl wiederherstellen ({count})",
+      "Remove": "Entfernen",
+      "Empty": "Papierkorb leeren",
+      "Uncheck": "Auswahl aufheben",
+      "CopyJson": "JSON kopieren",
+      "Close": "Schließen",
+      "CloseDetails": "Details schließen"
+    },
+    "Fact": {
+      "Type": "Typ",
+      "Place": "War in",
+      "Contains": "Enthält",
+      "DeletedBy": "Gelöscht von",
+      "DeletedAt": "Gelöscht",
+      "Size": "Größe",
+      "Stored": "Gespeichert"
+    },
+    "Remove": {
+      "Title": "Aus dem Papierkorb entfernen",
+      "One": "„{name}“ aus dem Papierkorb entfernen?",
+      "Many": "{count} Einträge aus dem Papierkorb entfernen?",
+      "All": "Alle {count} Einträge aus dem Papierkorb entfernen, auch die von der Suche ausgeblendeten?",
+      "Final": "Was hier entfernt wird, lässt sich nicht mehr wiederherstellen.",
+      "FinalShared": "Was hier entfernt wird, lässt sich nicht mehr wiederherstellen, auch nicht von anderen SLs."
+    },
+    "Report": {
+      "One": "„{name}“ wurde wiederhergestellt.",
+      "All": "{count} Dokumente wurden wiederhergestellt.",
+      "Partly": "{restored} Dokumente wurden wiederhergestellt, {failed} nicht: {reason} Einzelheiten stehen in der Konsole.",
+      "None": "Nichts wurde wiederhergestellt: {reason} Alles ist noch im Papierkorb, Einzelheiten stehen in der Konsole."
+    },
+    "Reason": {
+      "Refused": "Foundry, das Spielsystem oder ein Modul hat das Erstellen abgelehnt.",
+      "Dependency": "Der zugehörige Ordner oder das übergeordnete Dokument konnte nicht wiederhergestellt werden.",
+      "Parent": "Das übergeordnete Dokument gibt es nicht mehr.",
+      "NoData": "Die gespeicherten Daten fehlen."
+    },
+    "Problem": {
+      "Title": "Vor dem Wiederherstellen",
+      "More": "{names} und {count} weitere",
+      "idInUse": {
+        "Title": "Bereits vorhanden",
+        "Text": "{count} {type} mit derselben ID sind am ursprünglichen Ort bereits vorhanden.",
+        "copy": "Als Kopie mit neuer ID wiederherstellen. Links auf das Original führen nicht zur Kopie.",
+        "skip": "Nicht wiederherstellen"
+      },
+      "parentInBin": {
+        "Title": "„{name}“ wurde auch gelöscht",
+        "Text": "Diese Dokumente gehörten zu „{name}“, das ebenfalls im Papierkorb liegt.",
+        "restore": "Zuerst „{name}“ wiederherstellen",
+        "skip": "Diese Dokumente nicht wiederherstellen"
+      },
+      "parentGone": {
+        "Title": "Kein Platz mehr vorhanden",
+        "Text": "Das Dokument, zu dem diese gehörten, gibt es nicht mehr, und es liegt nicht im Papierkorb. Sie lassen sich nicht wiederherstellen, aber ihre Daten lassen sich kopieren."
+      },
+      "parentSkipped": {
+        "Title": "Übergeordnetes Dokument fehlt",
+        "Text": "Das Dokument, zu dem diese gehören, lässt sich nicht wiederherstellen, also auch diese nicht."
+      },
+      "folderInBin": {
+        "Title": "Ordner „{name}“ wurde auch gelöscht",
+        "Text": "Diese Dokumente lagen im Ordner „{name}“, der ebenfalls im Papierkorb liegt.",
+        "restore": "Den Ordner wiederherstellen, ohne seinen übrigen Inhalt",
+        "top": "Auf der obersten Ebene ablegen"
+      },
+      "folderGone": {
+        "Title": "Ordner nicht mehr vorhanden",
+        "Text": "Den Ordner dieser Dokumente gibt es nicht mehr. Sie werden auf der obersten Ebene abgelegt."
+      },
+      "packMissing": {
+        "Title": "Kompendium „{pack}“ fehlt",
+        "Text": "Das Kompendium wurde gelöscht, oder sein Modul ist ausgeschaltet.",
+        "world": "In der Welt wiederherstellen",
+        "skip": "Nicht wiederherstellen"
+      },
+      "packGone": {
+        "Title": "Kompendium „{pack}“ fehlt",
+        "Text": "Diese Dokumente lassen sich nur in diesem Kompendium wiederherstellen. Ihre Daten lassen sich kopieren."
+      },
+      "packLocked": {
+        "Title": "Kompendium „{pack}“ ist gesperrt",
+        "Text": "Zuerst das Kompendium in der Seitenleiste entsperren, dann diese Dokumente erneut wiederherstellen."
+      },
+      "notAllowed": {
+        "Title": "Nicht erlaubt",
+        "Text": "Die Berechtigung zum Erstellen von {type} fehlt. Ein Spielleiter kann das in der Berechtigungskonfiguration ändern oder sie im eigenen Papierkorb wiederherstellen."
+      }
+    },
+    "Category": {
+      "actors": "Akteure und Gegenstände",
+      "scenes": "Szenen und ihr Inhalt",
+      "journals": "Journale",
+      "tables": "Tabellen und Karten",
+      "audio": "Audio",
+      "macros": "Makros",
+      "folders": "Ordner",
+      "other": "Abenteuer und Sonstiges",
+      "combat": "Kampf",
+      "effects": "Aktive Effekte",
+      "chat": "Chatnachrichten"
+    },
+    "Settings": {
+      "Categories": {
+        "Name": "Was gemerkt wird",
+        "Label": "Typen auswählen",
+        "Hint": "Legt fest, welche Arten gelöschter Dokumente in den Papierkorb kommen.",
+        "Intro": "Das gilt für Dokumente, die einzeln gelöscht werden. Was zu einem gelöschten Dokument gehört, etwa die aktiven Effekte eines Akteurs, bleibt immer bei ihm."
+      },
+      "Compendiums": {
+        "Name": "Dokumente aus Kompendien merken",
+        "Hint": "Auch Dokumente aufbewahren, die aus Kompendien gelöscht werden."
+      },
+      "Storage": {
+        "Name": "Aufbewahrungsort",
+        "Hint": "In der Welt teilen sich alle SLs einen Papierkorb. Er liegt in einem Kompendium, das nur SLs sehen. Im Browser hat jede SL einen eigenen Papierkorb, der verloren geht, wenn die Browserdaten gelöscht werden.",
+        "World": "In der Welt",
+        "Browser": "Im Browser jeder SL"
+      },
+      "Days": {
+        "Name": "Aufbewahrung in Tagen",
+        "Hint": "Ältere Einträge werden automatisch entfernt. 0 bewahrt sie ohne Altersgrenze auf."
+      },
+      "Entries": {
+        "Name": "Höchstzahl der Einträge",
+        "Hint": "Die ältesten Einträge werden zuerst entfernt. Ein Löschvorgang ist ein Eintrag, egal wie viele Dokumente er enthält."
+      },
+      "Megabytes": {
+        "Name": "Höchstgröße in MB",
+        "Hint": "Die ältesten Einträge werden zuerst entfernt. Der neueste bleibt immer erhalten."
+      }
+    },
+    "Keybinding": {
+      "Name": "Papierkorb öffnen oder schließen",
+      "Hint": "Zeigt, was in dieser Welt gelöscht wurde."
+    }
+  }
+}

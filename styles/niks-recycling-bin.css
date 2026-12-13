@@ -1,0 +1,477 @@
+/*
+ * The window uses Foundry's own color variables, which follow the Core Apps theme. The opener button in the sidebar
+ * follows Core Interface without any styles. Only what Foundry has no variable for is defined here, per theme.
+ */
+
+.nrb-window,
+.nrb-dialog {
+  --nrb-line: rgb(0 0 0 / 20%);
+  --nrb-row-hover: rgb(0 0 0 / 7%);
+  --nrb-row-active: rgb(0 0 0 / 10%);
+  --nrb-image-background: rgb(0 0 0 / 10%);
+  --nrb-picture-background: rgb(0 0 0 / 45%);
+  --nrb-warning: #8a3b00;
+  --nrb-warning-background: rgb(238 155 58 / 22%);
+}
+
+.theme-dark :is(.nrb-window, .nrb-dialog),
+:is(.nrb-window, .nrb-dialog).theme-dark {
+  --nrb-line: rgb(255 255 255 / 18%);
+  --nrb-row-hover: rgb(255 255 255 / 7%);
+  --nrb-row-active: rgb(255 255 255 / 5%);
+  --nrb-image-background: rgb(255 255 255 / 8%);
+  --nrb-picture-background: rgb(255 255 255 / 8%);
+  --nrb-warning: #ffc47d;
+  --nrb-warning-background: rgb(238 155 58 / 16%);
+}
+
+.theme-light :is(.nrb-window, .nrb-dialog),
+:is(.nrb-window, .nrb-dialog).theme-light {
+  --nrb-line: rgb(0 0 0 / 20%);
+  --nrb-row-hover: rgb(0 0 0 / 7%);
+  --nrb-row-active: rgb(0 0 0 / 10%);
+  --nrb-image-background: rgb(0 0 0 / 10%);
+  --nrb-picture-background: rgb(0 0 0 / 45%);
+  --nrb-warning: #8a3b00;
+  --nrb-warning-background: rgb(238 155 58 / 22%);
+}
+
+/* ---- Layout ---- */
+
+.nrb-window {
+  min-width: 360px;
+  min-height: 320px;
+  container: nrb-window / inline-size;
+}
+
+.nrb-window .window-content {
+  display: grid;
+  grid-template: "toolbar" auto "notice" auto "list" minmax(0, 1fr) "footer" auto / minmax(0, 1fr);
+  gap: 0.5rem 0.75rem;
+  overflow: hidden;
+}
+
+.nrb-window.nrb-has-details .window-content {
+  grid-template:
+    "toolbar toolbar" auto "notice notice" auto "list details" minmax(0, 1fr) "footer footer" auto
+    / minmax(0, 11fr) minmax(0, 9fr);
+}
+
+@container nrb-window (width < 760px) {
+  .nrb-window.nrb-has-details .window-content {
+    grid-template:
+      "toolbar" auto "notice" auto "list" minmax(0, 2fr) "details" minmax(0, 3fr) "footer" auto / minmax(0, 1fr);
+  }
+}
+
+.nrb-window [hidden] {
+  display: none !important;
+}
+
+/* ---- Toolbar, notice, footer ---- */
+
+.nrb-toolbar {
+  grid-area: toolbar;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.nrb-toolbar input {
+  flex: 1;
+}
+
+.nrb-toolbar select {
+  flex: 0 1 14rem;
+}
+
+.nrb-notice {
+  grid-area: notice;
+}
+
+.nrb-notice p {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 4px;
+  color: var(--nrb-warning);
+  background: var(--nrb-warning-background);
+}
+
+.nrb-footer {
+  grid-area: footer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.nrb-footer > span {
+  flex: 1;
+  color: var(--color-text-secondary);
+}
+
+.nrb-window :is(.nrb-footer, .nrb-details > footer) button,
+.nrb-window .nrb-restore {
+  flex: none;
+  width: auto;
+}
+
+/* ---- List ---- */
+
+.nrb-list {
+  grid-area: list;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.nrb-window ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.nrb-window .nrb-day h3 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid var(--nrb-line);
+  font-size: var(--font-size-14);
+  font-weight: bold;
+  background: var(--background);
+  color: var(--color-text-primary);
+}
+
+.nrb-entry,
+.nrb-record {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0 0.375rem;
+  border-bottom: 1px solid var(--nrb-line);
+  content-visibility: auto;
+}
+
+.nrb-entry {
+  contain-intrinsic-size: auto 49px;
+}
+
+.nrb-record {
+  contain-intrinsic-size: auto 29px;
+}
+
+.nrb-entry:hover,
+.nrb-record:not(.restored):hover {
+  background: var(--nrb-row-hover);
+}
+
+:is(.nrb-entry, .nrb-record).active {
+  background: var(--nrb-row-active);
+  box-shadow: inset 3px 0 var(--color-warm-1);
+}
+
+.nrb-window :is(.nrb-entry, .nrb-record) input {
+  flex: none;
+  margin: 0;
+}
+
+/* The row itself is the button, so it shouldn't look like one */
+.nrb-window button.nrb-open {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.625rem;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  margin: 2px;
+  padding: 0.25rem 0.375rem;
+  border: none;
+  background: none;
+  color: var(--color-text-primary);
+  text-align: start;
+  font-family: var(--font-body);
+  font-size: var(--font-size-14);
+  line-height: 1.35;
+}
+
+.nrb-window button:focus-visible,
+.nrb-window :is(summary, pre):focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+
+.nrb-image,
+.nrb-preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--nrb-image-background);
+}
+
+.nrb-image {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+
+.nrb-window :is(.nrb-image, .nrb-preview) img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+
+:is(.nrb-image, .nrb-preview):has(img) {
+  background: var(--nrb-picture-background); /* Dark enough for Foundry's white icons */
+}
+
+/* Once an image is there, the icon behind it would shine through transparent parts */
+:is(.nrb-image, .nrb-preview):has(img) i {
+  visibility: hidden;
+}
+
+.nrb-window .nrb-image img {
+  object-fit: cover;
+  object-position: top;
+}
+
+.nrb-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nrb-title,
+.nrb-place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nrb-place,
+.nrb-who {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-12);
+}
+
+.nrb-who {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 9rem;
+}
+
+.nrb-user {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container nrb-window (width < 520px) {
+  .nrb-restore span {
+    display: none;
+  }
+}
+
+.nrb-empty {
+  display: grid;
+  place-items: center;
+  gap: 0.5rem;
+  padding: 3rem 1rem;
+  text-align: center;
+}
+
+.nrb-empty i {
+  font-size: 2.5rem;
+  opacity: 0.6;
+}
+
+.nrb-window .nrb-empty p {
+  margin: 0;
+}
+
+/* ---- Details ---- */
+
+.nrb-details {
+  grid-area: details;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--nrb-line);
+  border-radius: 4px;
+}
+
+.nrb-details > header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.nrb-window .nrb-details h3 {
+  flex: 1;
+  margin: 0;
+  border: none;
+  overflow-wrap: anywhere;
+}
+
+.nrb-window .nrb-details h4 {
+  font-family: var(--font-body);
+  font-size: var(--font-size-16);
+  font-weight: bold;
+  margin: 0.75rem 0 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+.nrb-details > header button {
+  flex: none;
+}
+
+.nrb-details-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.nrb-details > footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.nrb-all {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.375rem 0.25rem;
+}
+
+.nrb-records {
+  max-height: 14rem;
+  overflow-y: auto;
+  border: 1px solid var(--nrb-line);
+  border-radius: 4px;
+}
+
+.nrb-record .nrb-title {
+  flex: 1;
+}
+
+.nrb-record .nrb-place {
+  flex: none;
+}
+
+.nrb-record.restored {
+  opacity: 0.6;
+}
+
+.nrb-preview {
+  height: 120px;
+  margin: 0.5rem 0;
+  font-size: 3rem;
+}
+
+.nrb-window .nrb-preview img {
+  object-fit: contain;
+}
+
+.nrb-window dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem 0.75rem;
+  margin: 0.5rem 0;
+}
+
+.nrb-window dt {
+  margin: 0;
+  color: var(--color-text-secondary);
+  text-shadow: none; /* Foundry's black shadow is meant for dark windows only */
+  font-weight: normal;
+}
+
+.nrb-window dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.nrb-json summary {
+  cursor: pointer;
+}
+
+.nrb-window .nrb-json pre {
+  max-height: 20rem;
+  margin: 0.375rem 0 0;
+  padding: 0.5rem;
+  overflow: auto;
+  border: 1px solid var(--nrb-line);
+  border-radius: 4px;
+  background: var(--nrb-image-background);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-12);
+  white-space: pre;
+  user-select: text;
+}
+
+/* ---- Dialog with the questions before a restore ---- */
+
+.nrb-problems {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.nrb-dialog .nrb-problem {
+  margin: 0;
+  border-radius: 4px;
+}
+
+.nrb-dialog .nrb-problem p {
+  margin: 0 0 0.375rem;
+}
+
+.nrb-dialog .nrb-names {
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.nrb-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0;
+}
+
+.nrb-choice input {
+  flex: none;
+}
+
+/* What is recorded (settings menu) */
+
+.nrb-category-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+  overflow-y: auto;
+
+  .form-group {
+    row-gap: 0;
+  }
+
+  .hint {
+    margin: 0;
+  }
+}
