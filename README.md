@@ -15,6 +15,16 @@ A [Foundry VTT](https://foundryvtt.com/) module that remembers what was deleted.
 
 ---
 
+## Installation
+
+This module isn't in Foundry's package browser. To install it, open **Add-on Modules** on Foundry's setup screen, click **Install Module**, paste this URL into **Manifest URL** and click **Install**:
+
+```
+https://github.com/nschoenwald/niks-recycling-bin/releases/latest/download/module.json
+```
+
+---
+
 ## Features
 
 - **Remembers deletions of everyone.** Actors, items, scenes, tokens, walls, journals, tables, playlists, macros, folders and more, whether you, another GM or a player deleted them. Documents in compendiums count too.
