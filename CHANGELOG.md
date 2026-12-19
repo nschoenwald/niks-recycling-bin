@@ -1,5 +1,11 @@
 # Changelog
 
+## 14.0.1
+
+- **The bin's compendium is now hidden** in the sidebar, in searches and when you export a folder of journals, so nobody changes or deletes it by accident. Use the bin's own window to see what was deleted.
+- To delete the bin for good, disable or remove the module. The compendium "Recycling Bin" then appears in the sidebar.
+- If the compendium was locked, the module unlocks it, so that deleted documents can be saved in the world again.
+
 ## 14.0.0
 
 First release.

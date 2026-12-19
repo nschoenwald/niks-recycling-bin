@@ -47,8 +47,8 @@ In the list, the arrow keys go from entry to entry, Enter opens the details and 
 **This is not a backup.** The bin is part of your world. If the world is lost, so is the bin. Keep making backups.
 
 - Deletions are recorded **only while a GM is connected**. What gets deleted while no GM is online can't be restored.
-- The bin is stored **in your world**, in the compendium "Recycling Bin". All GMs share it, and it is included in backups of the world. Players don't see the compendium, but someone with technical knowledge could read it.
-- The compendium is created with the first deletion. Don't lock it, and don't edit what is in it. To get rid of the bin for good, for example after removing the module, delete the compendium.
+- The bin is stored **in your world**, in a compendium. All GMs share it, and it is included in backups of the world. The compendium is hidden in Foundry, because the bin's own window shows the same and more. Someone with technical knowledge could still read it, players too.
+- To get rid of the bin for good, disable or remove the module. The compendium "Recycling Bin" then appears in the sidebar, where you can delete it.
 - If the server can't save an entry, or it is extremely large (about 50 MB), it stays in the GM's browser. It moves to the world as soon as that works, except if it is too large.
 - If you prefer the browser, change *Where to keep deleted documents*. Every GM then has their own bin, which nobody else can see. Clearing the browser's data empties it.
 - If you delete a folder but keep its contents, the restored folder is empty. The contents had moved to the folder above.

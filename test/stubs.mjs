@@ -97,6 +97,7 @@ globalThis.ui = { notifications: {
 } };
 globalThis.foundry = {
   utils: {
+    deepClone: structuredClone,
     randomID: () => `id${++id}`.padEnd(16, "0"),
     parseUuid: uuid => {
       const parts = uuid.split(".");
@@ -161,7 +162,7 @@ foundry.documents = { collections: { CompendiumCollection: { createCompendium: a
   if ( server.noPacks ) throw new Error("no new packs");
   assert.equal(ownership.PLAYER, "NONE");
   server.packs.set(`world.${name}`, new Map());
-  packs.set(`world.${name}`, {});
+  packs.set(`world.${name}`, { config: {} });
 } } } };
 
 export function resetServer() {

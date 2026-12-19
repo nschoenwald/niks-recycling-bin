@@ -5,7 +5,7 @@ import { Restorer } from "./restore/executor.mjs";
 import { captures, registerSettings, retentionLimits, storesInWorld } from "./settings.mjs";
 import { Bin } from "./store/bin.mjs";
 import { Database, protectStorage } from "./store/database.mjs";
-import { BIN_PACK, WorldStore } from "./store/world-store.mjs";
+import { BIN_PACK, hideCompendium, WorldStore } from "./store/world-store.mjs";
 import { copyRecords, openBin, toggleBin } from "./ui/bin-window.mjs";
 import { askAboutProblems } from "./ui/restore-dialog.mjs";
 
@@ -13,6 +13,7 @@ import { askAboutProblems } from "./ui/restore-dialog.mjs";
 let services = null;
 
 Hooks.once("init", () => {
+  hideCompendium();
   game.keybindings.register(MODULE_ID, "toggle", {
     name: "NRB.Keybinding.Name",
     hint: "NRB.Keybinding.Hint",
@@ -70,7 +71,7 @@ Hooks.once("ready", () => {
   new Collector({ bin, captures, now: () => game.time.serverTime }).register(
     recordableTypes(CONST.PRIMARY_DOCUMENT_TYPES, CONST.EMBEDDED_DOCUMENT_TYPES)
   );
-  Hooks.on("deleteJournalEntry", doc => { // By hand, in the compendium
+  Hooks.on("deleteJournalEntry", doc => { // By another module or a macro
     if ( doc.pack === BIN_PACK ) bin.reload();
   });
   game.modules.get(MODULE_ID).api = createApi(services);

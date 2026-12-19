@@ -2,7 +2,7 @@
   "id": "niks-recycling-bin",
   "title": "Nik's Recycling Bin",
   "description": "Remembers what was deleted and lets GMs look at it, search it and bring it back to its original place.",
-  "version": "14.0.0",
+  "version": "14.0.1",
   "compatibility": {
     "minimum": "14.371",
     "verified": "14.371",

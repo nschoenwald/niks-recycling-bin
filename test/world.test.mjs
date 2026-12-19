@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { put, remove, resetServer, server, start, world } from "./stubs.mjs";
 import { createEntry, entryId } from "../scripts/capture/grouping.mjs";
 import { MemoryStore } from "../scripts/store/memory.mjs";
-import { BIN_PACK, WorldStore } from "../scripts/store/world-store.mjs";
+import { BIN_PACK, hideCompendium, WorldStore } from "../scripts/store/world-store.mjs";
 
 const browser = () => Object.assign(new MemoryStore(), { open: async () => {} });
 const sent = action => server.requests.filter(r => r.action === action);
@@ -218,4 +218,44 @@ test("33: ids are like Foundry's, the same for all clients, and different later"
   assert.notEqual(entryId("3-abc-def", at), entryId("3-abc-def", at + 20_000));
   const ids = new Set(Array.from({ length: 20_000 }, (_, i) => entryId(`1-${i.toString(36)}-x`, at)));
   assert.equal(ids.size, 20_000);
+});
+
+test("34: the bin's compendium is hidden and can't be exported to, others stay as they are", () => {
+  class Pack {
+    constructor(collection, isLocked) { Object.assign(this, { collection, isLocked }); }
+    get locked() { return this.isLocked; }
+    get visible() { return this.getUserLevel() >= 2; }
+    getUserLevel(user = "gm") { return user === "gm" ? 3 : 0; }
+  }
+  const original = foundry.documents.collections.CompendiumCollection;
+  globalThis.CONST = { ...globalThis.CONST, DOCUMENT_OWNERSHIP_LEVELS: { NONE: 0 } };
+  foundry.documents.collections.CompendiumCollection = Pack;
+  hideCompendium();
+  foundry.documents.collections.CompendiumCollection = original;
+  const [bin, open, closed] = [new Pack(BIN_PACK, false), new Pack("world.a", false), new Pack("world.b", true)];
+  assert.deepEqual([bin.visible, bin.locked], [false, true]);
+  assert.deepEqual([open.visible, open.locked, open.getUserLevel("player")], [true, false, 0]);
+  assert.deepEqual([closed.visible, closed.locked], [true, true]);
+});
+
+test("35: a compendium that was locked by hand is unlocked before the next change", async () => {
+  resetServer();
+  const { settle: done } = await client([]);
+  remove([put("Macro", { _id: "a" })]);
+  await done();
+  const pack = game.packs.get(BIN_PACK);
+  let saved = { "world.a": { locked: true }, [BIN_PACK]: { locked: true, folder: "f" } };
+  pack.config = saved[BIN_PACK];
+  const settings = game.settings;
+  game.settings = { get: () => saved, set: async (scope, key, value) => {
+    assert.equal(`${scope}.${key}`, "core.compendiumConfiguration");
+    saved = value;
+    pack.config = value[BIN_PACK];
+  } };
+  server.refuse = action => (action !== "get") && pack.config.locked && "locked";
+  remove([put("Macro", { _id: "b" })]);
+  await done();
+  game.settings = settings;
+  assert.equal(stored().size, 2);
+  assert.deepEqual(saved, { "world.a": { locked: true }, [BIN_PACK]: { locked: false, folder: "f" } });
 });

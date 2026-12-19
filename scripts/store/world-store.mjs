@@ -25,6 +25,26 @@ const CHARACTERS_PER_MS = 100;
 /** The server cuts the connection at messages of 100 MB, and the data grows a bit on its way. */
 const LARGEST = 50_000_000;
 
+/**
+ * Hide the compendium in Foundry's interface while the module is active. It shows nothing useful there, and is easily
+ * damaged. Has to run in "init", before Foundry lists the compendiums.
+ * - Without a permission level it is missing in the sidebar, in searches and in compendium browsers, also right after
+ *   another GM's client has created it.
+ * - A folder of journals can be exported to every compendium that isn't locked, visible or not.
+ */
+export function hideCompendium() {
+  const prototype = foundry.documents.collections.CompendiumCollection.prototype;
+  const getUserLevel = prototype.getUserLevel;
+  prototype.getUserLevel = function(...args) {
+    if ( this.collection === BIN_PACK ) return CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE;
+    return getUserLevel.apply(this, args);
+  };
+  const locked = Object.getOwnPropertyDescriptor(prototype, "locked");
+  Object.defineProperty(prototype, "locked", { ...locked, get() {
+    return (this.collection === BIN_PACK) || locked.get.call(this);
+  } });
+}
+
 const ENTRY_FIELD = `flags.${MODULE_ID}.entry`;
 
 const read = data => {
@@ -90,7 +110,7 @@ export class WorldStore {
       pages: [{ name: "data", type: "text", flags: { [MODULE_ID]: { payloads } } }]
     };
     try {
-      await this.#request("create", { data: [data], keepId: true }, entry.bytes);
+      await this.#change("create", { data: [data], keepId: true }, entry.bytes);
       return entry;
     } catch(err) {
       const existing = await this.get(entry.id).catch(() => null);
@@ -113,7 +133,7 @@ export class WorldStore {
       await this.remove([id]);
       return null;
     }
-    await this.#request("update", { updates: [{ _id: id, flags: { [MODULE_ID]: { entry: JSON.stringify(entry) } } }] });
+    await this.#change("update", { updates: [{ _id: id, flags: { [MODULE_ID]: { entry: JSON.stringify(entry) } } }] });
     return entry;
   }
 
@@ -124,12 +144,12 @@ export class WorldStore {
     if ( !ids.length || !this.exists ) return;
     for ( const id of ids ) this.#forget(id);
     try {
-      await this.#request("delete", { ids });
+      await this.#change("delete", { ids });
     } catch(err) {
       const present = new Set((await this.#index({})).map(data => data._id));
       const left = ids.filter(id => present.has(id));
       if ( left.length === ids.length ) throw err;
-      if ( left.length ) await this.#request("delete", { ids: left });
+      if ( left.length ) await this.#change("delete", { ids: left });
     }
   }
 
@@ -155,6 +175,21 @@ export class WorldStore {
       await new Promise(resolve => setTimeout(resolve, 1000)); // Perhaps another GM was faster
       if ( !this.exists ) throw err;
     }
+  }
+
+  /* -------------------------------------------- */
+
+  /**
+   * A request that changes something. The server refuses those if somebody locked the compendium while the module was
+   * off. Hidden, it can't be unlocked by hand, and its own `configure` fails without a permission level.
+   */
+  async #change(action, operation, size) {
+    if ( game.packs.get(BIN_PACK)?.config.locked ) {
+      const configuration = foundry.utils.deepClone(game.settings.get("core", "compendiumConfiguration"));
+      configuration[BIN_PACK].locked = false;
+      await game.settings.set("core", "compendiumConfiguration", configuration);
+    }
+    return this.#request(action, operation, size);
   }
 
   /* -------------------------------------------- */
