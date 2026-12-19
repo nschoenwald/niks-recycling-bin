@@ -1,3 +1,9 @@
+/**
+ * Versions 14.0.0 and 14.0.1 counted the time of a deletion from the launch of the world (`game.time.serverTime`).
+ * Anything below this (September 2001) is such a time and not a date.
+ */
+export const EARLIEST_DATE = 1e12;
+
 export const MODULE_ID = "niks-recycling-bin";
 
 /** Key in an operation's options: `{niksRecyclingBin: {skip: true}}` keeps a deletion out of the bin. */

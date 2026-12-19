@@ -1,4 +1,4 @@
-import { MODULE_ID } from "../constants.mjs";
+import { EARLIEST_DATE, MODULE_ID } from "../constants.mjs";
 import { applyRestored } from "./database.mjs";
 
 /**
@@ -47,9 +47,16 @@ export function hideCompendium() {
 
 const ENTRY_FIELD = `flags.${MODULE_ID}.entry`;
 
+/** When the server created the document, which is a moment after the deletion. */
+const CREATED_FIELD = "_stats.createdTime";
+
 const read = data => {
   try {
-    return JSON.parse(foundry.utils.getProperty(data, ENTRY_FIELD));
+    const entry = JSON.parse(foundry.utils.getProperty(data, ENTRY_FIELD));
+    if ( entry.deletedAt < EARLIEST_DATE ) {
+      entry.deletedAt = foundry.utils.getProperty(data, CREATED_FIELD) ?? entry.deletedAt;
+    }
+    return entry;
   } catch {
     return null; // Not from this module: somebody put a journal entry into the compendium
   }
@@ -160,7 +167,7 @@ export class WorldStore {
   }
 
   #index(query) {
-    return this.#request("get", { query, index: true, indexFields: ["_id", ENTRY_FIELD] });
+    return this.#request("get", { query, index: true, indexFields: ["_id", ENTRY_FIELD, CREATED_FIELD] });
   }
 
   /** The compendium is created with the first deletion. Only GMs can see it. */

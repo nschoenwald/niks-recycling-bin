@@ -1,5 +1,11 @@
 # Changelog
 
+## 14.0.2
+
+- **Fixed: new deletions could be missing from the top of the list.** They got a date in January 1970, and after a restart of the world they ended up below older entries. It looked as if a deleted item or feature couldn't be restored.
+- What is already in the bin gets its real date back, and nothing is lost. Only entries that are kept in a browser count as deleted on the day of the update.
+- The limits for days, entries and size now remove the oldest entries, as intended.
+
 ## 14.0.1
 
 - **The bin's compendium is now hidden** in the sidebar, in searches and when you export a folder of journals, so nobody changes or deletes it by accident. Use the bin's own window to see what was deleted.

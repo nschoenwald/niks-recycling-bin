@@ -130,13 +130,13 @@ function answer({ type, action, operation }) {
   switch ( action ) {
     case "get": {
       const found = Array.from(docs.values()).filter(d => !operation.query._id || (d._id === operation.query._id));
-      return found.map(d => operation.index ? { _id: d._id, flags: d.flags } : d);
+      return found.map(d => operation.index ? { _id: d._id, flags: d.flags, _stats: d._stats } : d);
     }
     case "create":
       for ( const d of operation.data ) {
         assert.match(d._id, /^[a-zA-Z0-9]{16}$/);
         if ( docs.has(d._id) ) throw new Error(`The _id [${d._id}] already exists`);
-        docs.set(d._id, copy(d));
+        docs.set(d._id, { ...copy(d), _stats: { createdTime: Date.now() } });
       }
       return operation.data;
     case "update":

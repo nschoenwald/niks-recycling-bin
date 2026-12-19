@@ -1,11 +1,13 @@
 /* global IDBKeyRange */
 
+import { EARLIEST_DATE } from "../constants.mjs";
+
 /**
  * The only file that talks to IndexedDB. Two object stores: `entries` holds small metadata that is read as a whole,
  * `payloads` holds the documents' data as JSON, one string per record, read only when it is needed.
  */
 
-const VERSION = 1;
+const VERSION = 2;
 const ENTRIES = "entries";
 const PAYLOADS = "payloads";
 
@@ -29,7 +31,8 @@ export class Database {
 
   async open() {
     const request = indexedDB.open(this.#name, VERSION);
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = ({ oldVersion }) => {
+      if ( oldVersion === 1 ) return repairDates(request.transaction.objectStore(ENTRIES));
       const entries = request.result.createObjectStore(ENTRIES, { keyPath: "id" });
       entries.createIndex("owner", ["worldId", "userId", "deletedAt"]);
       entries.createIndex("contentKey", "contentKey");
@@ -141,6 +144,19 @@ export class Database {
       }
     });
   }
+}
+
+/* -------------------------------------------- */
+
+/**
+ * Give entries without a real date one. It is lost, so they count as deleted now, in their old order.
+ * @param {IDBObjectStore} store
+ */
+async function repairDates(store) {
+  const entries = (await result(store.getAll())).filter(entry => entry.deletedAt < EARLIEST_DATE);
+  entries.sort((a, b) => a.deletedAt - b.deletedAt);
+  const now = Date.now();
+  entries.forEach((entry, i) => store.put({ ...entry, deletedAt: now - entries.length + i }));
 }
 
 /* -------------------------------------------- */

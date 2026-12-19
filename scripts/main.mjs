@@ -47,7 +47,6 @@ Hooks.once("ready", () => {
       game.socket.emit(channel, { ...message, tab }, { recipients });
     },
     limits: retentionLimits,
-    now: () => game.time.serverTime, // The GMs' clocks may differ
     channel: new BroadcastChannel(MODULE_ID)
   });
   game.socket.on(channel, (message, senderId) => {
@@ -68,7 +67,7 @@ Hooks.once("ready", () => {
 
   const restorer = new Restorer({ bin, ask: plan => askAboutProblems(plan, targets => copyRecords(bin, targets)) });
   services = { bin, restorer };
-  new Collector({ bin, captures, now: () => game.time.serverTime }).register(
+  new Collector({ bin, captures }).register(
     recordableTypes(CONST.PRIMARY_DOCUMENT_TYPES, CONST.EMBEDDED_DOCUMENT_TYPES)
   );
   Hooks.on("deleteJournalEntry", doc => { // By another module or a macro

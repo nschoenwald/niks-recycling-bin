@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { put, remove, resetServer, server, start, world } from "./stubs.mjs";
 import { createEntry, entryId } from "../scripts/capture/grouping.mjs";
@@ -258,4 +259,30 @@ test("35: a compendium that was locked by hand is unlocked before the next chang
   game.settings = settings;
   assert.equal(stored().size, 2);
   assert.deepEqual(saved, { "world.a": { locked: true }, [BIN_PACK]: { locked: false, folder: "f" } });
+});
+
+test("36: entries that were stored with the time since the world's launch get their real date and place", async () => {
+  resetServer();
+  const { settle: done } = await client([]);
+  const now = Date.now();
+  for ( const [id, created, deletedAt] of [["early", now - 5000, 46_000_000], ["late", now - 1000, 2_000_000]] ) {
+    const { entry } = old(id, deletedAt);
+    remove([put("Macro", { _id: id })]);
+    await done();
+    const doc = Array.from(stored().values()).at(-1);
+    doc.flags["niks-recycling-bin"].entry = JSON.stringify({ ...entry, id: doc._id });
+    doc._stats.createdTime = created;
+  }
+  const { bin } = await client([]);
+  assert.deepEqual(bin.entries.map(e => [e.records[0].name, e.deletedAt]), [["late", now - 1000], ["early", now - 5000]]);
+  bin.applyLimits();
+  await bin.settled();
+  assert.equal(bin.entries.length, 2);
+});
+
+test("37: deletions get a real date, whatever Foundry's clock says", () => {
+  for ( const file of ["main.mjs", "store/bin.mjs", "capture/collector.mjs"] ) {
+    const code = readFileSync(new URL(`../scripts/${file}`, import.meta.url), "utf8");
+    assert.ok(!code.includes("serverTime"), file);
+  }
 });
