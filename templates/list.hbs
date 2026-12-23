@@ -1,9 +1,17 @@
 <div class="nrb-list" role="region" aria-label="{{localize 'NRB.Title'}}">
   {{#if isEmpty}}
   <div class="nrb-empty">
+    {{#if isLoading}}
+    <i class="fa-solid fa-spinner fa-spin" inert></i>
+    <p>{{localize "NRB.Loading"}}</p>
+    {{else if isUnreadable}}
+    <i class="fa-solid fa-triangle-exclamation" inert></i>
+    <p>{{localize "NRB.Unavailable"}}</p>
+    {{else}}
     <i class="fa-regular fa-trash-can" inert></i>
     <p>{{localize "NRB.Empty.Title"}}</p>
     <p class="hint">{{localize "NRB.Empty.Text"}}</p>
+    {{/if}}
   </div>
   {{else}}
   <div class="nrb-empty nrb-no-match" hidden>

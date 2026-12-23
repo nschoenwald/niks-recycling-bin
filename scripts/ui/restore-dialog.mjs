@@ -19,13 +19,14 @@ function names(targets) {
 
 /** One problem with its choices. Attributes instead of properties, because DialogV2 takes over the HTML as text. */
 function problemElement(problem, index) {
-  const { kind, choices, choice, targets, missing } = problem;
+  const { kind, choices, choice, targets, missing, linkType } = problem;
   const { record } = targets[0];
   const group = element("fieldset", undefined, "nrb-problem");
   const data = {
     count: targets.length,
     type: typeLabel(record.type, targets.length),
     name: missing ? recordName(missing.record) : "",
+    link: linkType ? typeLabel(linkType) : "",
     pack: record.packLabel ?? record.pack ?? ""
   };
   group.append(element("legend", _loc(`NRB.Problem.${kind}.Title`, data)));

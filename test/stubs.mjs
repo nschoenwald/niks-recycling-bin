@@ -52,13 +52,28 @@ async function create(type, data, operation) {
 }
 
 export function callHook(name, ...args) {
-  for ( const fn of world.hooks.get(name) ?? [] ) fn(...args);
+  for ( const { fn } of world.hooks.get(name) ?? [] ) fn(...args);
 }
 
-/** Delete documents the way the client backend reports it: one hook call per document, the same options object. */
-export function remove(docs, { userId = "gm", options = {} } = {}) {
+/**
+ * Delete documents the way the client backend reports it: one hook call per document, the same options object. From a
+ * compendium, only clients that have the document loaded hear of it. The one that deletes loads it first, except for a
+ * side effect, which the server did on its own.
+ */
+export function remove(docs, { userId = "gm", options = {}, sideEffect = false } = {}) {
   for ( const doc of docs ) world.docs.delete(doc.uuid);
-  for ( const doc of docs ) callHook(`delete${doc.documentName}`, doc, options, userId);
+  for ( const doc of docs ) {
+    for ( const { fn, client } of world.hooks.get(`delete${doc.documentName}`) ?? [] ) {
+      const isLoaded = client.loaded.has(doc.uuid) || (!sideEffect && (client.userId === userId));
+      if ( !doc.pack || (doc.documentName === "Folder") || isLoaded ) fn(doc, options, userId);
+    }
+  }
+}
+
+/** Ctrl+Z */
+export function undo(doc, userId = "gm") {
+  callHook(`create${doc.documentName}`, put(doc.documentName, doc.data, { parent: doc.parent, pack: doc.pack }),
+    { keepId: true, isUndo: true }, userId);
 }
 
 export function put(type, data, context) {
@@ -68,11 +83,12 @@ export function put(type, data, context) {
 }
 
 let id = 0;
+let current = null; // The client whose module is registering its hooks
 globalThis.window = { addEventListener() {} };
 globalThis.document = { createElement: () => ({ append() {} }) };
 globalThis.Hooks = { on: (name, fn) => {
   if ( !world.hooks.has(name) ) world.hooks.set(name, []);
-  world.hooks.get(name).push(fn);
+  world.hooks.get(name).push({ fn, client: current });
 } };
 globalThis.CONST = { DOCUMENT_OWNERSHIP_LEVELS: { OWNER: 3 }, USER_PERMISSIONS: {}, PRIMARY_DOCUMENT_TYPES: PRIMARY,
   EMBEDDED_DOCUMENT_TYPES: EMBEDDED };
@@ -93,7 +109,8 @@ globalThis.game = {
 };
 globalThis.ui = { notifications: {
   info: (key, options) => world.notes.push(["info", key, options?.format]),
-  warn: (key, options) => world.notes.push(["warn", key, options?.format])
+  warn: (key, options) => world.notes.push(["warn", key, options?.format]),
+  error: (key, options) => world.notes.push(["error", key, options?.format])
 } };
 globalThis.foundry = {
   utils: {
@@ -172,7 +189,7 @@ export function resetServer() {
 }
 
 /** A fresh world with the module running in it. */
-export async function start({ off = [], ask = () => ({}), store = null, shared = {}, keep = false } = {}) {
+export async function start({ off = [], ask = () => ({}), store = null, shared = {}, keep = false, backupDelay } = {}) {
   Object.assign(world, { creations: [], refuse: null, skip: null, notes: [], confirm: async () => true });
   if ( !keep ) { // Otherwise another client in the same world
     world.docs.clear();
@@ -186,12 +203,14 @@ export async function start({ off = [], ask = () => ({}), store = null, shared =
       return add(...args);
     };
   }
-  const bin = new Bin({ worldId: "w", userId: "gm", database, limits: () => ({ days: 0, entries: 500, bytes: 1e9 }), ...shared });
+  const bin = new Bin({ worldId: "w", userId: "gm", database, limits: () => ({ days: 0, entries: 500, bytes: 1e9 }), isGM: user => user !== "player",
+    ...shared });
   bin.open();
   const restorer = new Restorer({ bin, ask });
-  const collector = new Collector({ bin, captures: type => !off.includes(type) });
+  const collector = new Collector({ bin, captures: type => !off.includes(type), backupDelay });
+  current = { userId: bin.userId, loaded: new Set() };
   collector.register(recordableTypes(PRIMARY, EMBEDDED));
-  return { bin, restorer, collector, database,
+  return { loaded: current.loaded, bin, restorer, collector, database,
     settle: async () => {
       collector.flush();
       await bin.settled();

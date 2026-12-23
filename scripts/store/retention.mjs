@@ -4,6 +4,14 @@ const DAY = 24 * 60 * 60 * 1000;
 
 const newestFirst = entries => [...entries].sort((a, b) => b.deletedAt - a.deletedAt);
 
+/** Roughly what a record's metadata takes up, in characters. Matters for thousands of small documents. */
+const RECORD = 50;
+
+/** @returns {number}   Characters an entry takes up: the documents' data and its own metadata */
+export function sizeOf(entry) {
+  return entry.bytes + (RECORD * (entry.records?.length ?? 0));
+}
+
 /**
  * Age first, then count, then size, always the oldest first.
  * The newest entry stays even if it is larger than the size limit on its own.
@@ -22,7 +30,7 @@ export function selectExpired(entries, limits, now) {
   keep = Math.min(keep, Math.max(1, limits.entries));
   let bytes = 0;
   for ( let i = 0; i < keep; i++ ) {
-    bytes += sorted[i].bytes;
+    bytes += sizeOf(sorted[i]);
     if ( (i > 0) && (bytes > limits.bytes) ) keep = i;
   }
   return sorted.slice(keep).map(e => e.id);

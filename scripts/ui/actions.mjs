@@ -17,7 +17,7 @@ function paragraphs(...texts) {
  * @param {Bin} bin
  * @param {string[]} ids
  * @param {{title: string, text: string}} question
- * @returns {Promise<boolean>}   Whether the entries were removed
+ * @returns {Promise<boolean>}   Whether the entries were removed. If not all of them could be, the user is told.
  */
 export async function confirmRemove(bin, ids, { title, text }) {
   ids = [...ids];
@@ -30,8 +30,10 @@ export async function confirmRemove(bin, ids, { title, text }) {
     no: { label: "COMMON.Cancel" }
   });
   if ( confirmed !== true ) return false; // null: dismissed
-  await bin.remove(ids);
-  return true;
+  const { ok, value: kept } = await bin.remove(ids);
+  if ( !ok ) ui.notifications.error("NRB.Remove.Failed", { localize: true });
+  else if ( kept ) ui.notifications.warn("NRB.Remove.Busy", { localize: true });
+  return ok && !kept;
 }
 
 /**
@@ -42,7 +44,8 @@ export async function confirmRemove(bin, ids, { title, text }) {
  */
 export async function restoreAndReport(restorer, requests) {
   const result = await restorer.restore(requests);
-  const { restored, failed, cancelled } = result;
+  const { restored, failed, cancelled, uncleared } = result;
+  if ( uncleared ) ui.notifications.warn("NRB.Report.NotCleared", { localize: true });
   if ( cancelled || (!restored.length && !failed.length) ) return result;
   if ( !failed.length ) {
     if ( restored.length === 1 && restored[0].name ) {

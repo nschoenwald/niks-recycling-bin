@@ -10,7 +10,9 @@
  * @property {string} userName
  * @property {number} at          Timestamp
  * @property {string} uuid
- * @property {string[]} owners    Documents that take this one with them: its folder, its levels, a combat's scene
+ * @property {string[][]} [owners]   Documents that take this one with them, if all of one list are deleted: its folder,
+ *                                   its container, its levels, a combat's scene
+ * @property {string|null} [attachedTo]   A document that takes this one with it, but another user may request that
  * @property {object} meta        The metadata stored in the entry
  * @property {string} json        The document's data
  */
@@ -41,13 +43,18 @@ export function groupRecords(records) {
     return operations.get(record.operation);
   });
 
-  // 2. Deleted together with everything that owns it, by the same user
+  // 2. Deleted together with everything that owns it, by the same user, or with what it was attached to
   const key = (userId, uuid) => `${userId}|${uuid}`;
   const deleted = new Map(records.map((record, i) => [key(record.userId, record.uuid), groupOf[i]]));
+  const byAnyone = new Map(records.map((record, i) => [record.uuid, groupOf[i]]));
   records.forEach((record, i) => {
-    const owners = (record.owners ?? []).map(uuid => deleted.get(key(record.userId, uuid)));
-    if ( !owners.length || owners.includes(undefined) ) return;
-    for ( const owner of owners ) union(groupOf[i], owner);
+    for ( const uuids of record.owners ?? [] ) {
+      const owners = uuids.map(uuid => deleted.get(key(record.userId, uuid)));
+      if ( !owners.length || owners.includes(undefined) ) continue;
+      for ( const owner of owners ) union(groupOf[i], owner);
+    }
+    const token = byAnyone.get(record.attachedTo);
+    if ( token !== undefined ) union(groupOf[i], token);
   });
 
   // 3. Everything else stays separate
@@ -102,6 +109,21 @@ export function entryId(key, deletedAt) {
   return hash(1) + hash(2);
 }
 
+/** Below this many characters, no text can become too large for one message to the server. */
+const HARMLESS = 15_000_000;
+
+/** @returns {number}   Bytes a JSON text takes up inside a message, where it is a string itself. Rather too many. */
+function sentSize(json) {
+  let size = json.length;
+  for ( let i = 0; i < json.length; i++ ) {
+    const code = json.charCodeAt(i);
+    if ( (code === 0x22) || (code === 0x5c) ) size++;
+    else if ( code > 0x7ff ) size += 2;
+    else if ( code > 0x7f ) size++;
+  }
+  return size;
+}
+
 /**
  * @param {RawRecord[]} group
  * @param {{id?: string, worldId: string, userId: string}} owner   Id of the new entry, and whose bin it goes into
@@ -111,13 +133,15 @@ export function createEntry(group, { id, worldId, userId }) {
   const key = contentKey(group.map(r => r.uuid));
   const deletedAt = Math.min(...group.map(r => r.at));
   const records = group.map((record, index) => ({ ...record.meta, uuid: record.uuid, index, bytes: record.json.length }));
+  const bytes = records.reduce((sum, r) => sum + r.bytes, 0);
+  const sent = bytes > HARMLESS ? { sent: group.reduce((sum, r) => sum + sentSize(r.json), 0) } : {};
   return {
     entry: {
       id: id ?? entryId(key, deletedAt), worldId, userId, deletedAt,
       deletedBy: group[0].userId,
       deletedByName: group[0].userName,
       contentKey: key,
-      bytes: records.reduce((sum, r) => sum + r.bytes, 0),
+      bytes, ...sent,
       records
     },
     payloads: group.map(r => r.json)

@@ -33,9 +33,16 @@ export function toggleBin(services) {
 
 /** Copy the JSON of records: one object, or a list if there are several. */
 export async function copyRecords(bin, targets) {
-  const all = await Promise.all(targets.map(({ entryId, record }) => bin.payload(entryId, record.index)));
+  let all;
+  try {
+    all = await Promise.all(targets.map(({ entryId, record }) => bin.payload(entryId, record.index)));
+  } catch(err) {
+    console.error("Nik's Recycling Bin | Could not read the stored data.", err);
+    ui.notifications.error("NRB.Unavailable", { localize: true });
+    return;
+  }
   const data = all.filter(Boolean).map(json => JSON.parse(json));
-  if ( !data.length ) return;
+  if ( !data.length ) return void ui.notifications.warn("NRB.Reason.NoData", { localize: true });
   await game.clipboard.copyPlainText(JSON.stringify(data.length === 1 ? data[0] : data, null, 2));
   ui.notifications.info("NRB.Copied", { localize: true });
 }
@@ -81,6 +88,9 @@ export class BinWindow extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Ids of the entries checked for a common action. */
   #checked = new Set();
 
+  /** The entry whose checkbox was clicked last, and whether Shift was held: that checks everything in between. */
+  #range = { from: null, shift: false };
+
   /** The entry shown in the details, the record whose facts are shown, and the records checked for restoring. */
   #details = { entryId: null, index: null, checked: new Set() };
 
@@ -124,17 +134,26 @@ export class BinWindow extends HandlebarsApplicationMixin(ApplicationV2) {
     const context = await super._prepareContext(options);
     const entries = this.#bin.entries;
     this.#forgetMissing(entries);
+    const checkedCount = this.#checkedShown().length;
     return Object.assign(context, {
-      trouble: this.#bin.volatile ? "NRB.Trouble.memory" : (this.#bin.detached ? "NRB.Trouble.browser" : null),
+      trouble: this.#trouble(),
       isEmpty: !entries.length,
+      isLoading: this.#bin.loading,
+      isUnreadable: this.#bin.unreadable.size > 0,
       ...this.#toolbarContext(),
       ...(options.parts.includes("list") ? this.#listContext(entries) : {}),
       details: this.#detailsContext(),
-      checkedCount: this.#checked.size,
-      checkedLabel: _loc("NRB.Checked", { count: this.#checked.size }),
+      checkedCount,
+      checkedLabel: _loc("NRB.Checked", { count: checkedCount }),
       usage: _loc(entries.length === 1 ? "NRB.UsageOne" : "NRB.Usage",
         { count: entries.length, size: formatBytes(this.#bin.bytes) })
     });
+  }
+
+  #trouble() {
+    if ( this.#bin.volatile ) return "NRB.Trouble.memory";
+    if ( this.#bin.unreadable.size ) return "NRB.Trouble.unreadable";
+    return this.#bin.detached ? "NRB.Trouble.browser" : null;
   }
 
   /** Drop selections of entries and records that are gone. */
@@ -229,6 +248,7 @@ export class BinWindow extends HandlebarsApplicationMixin(ApplicationV2) {
       icon: iconOf(record.type),
       facts: facts.filter(([, value]) => value).map(([key, value]) => ({ label: `NRB.Fact.${key}`, value })),
       busy: this.#restorer.isRunning(entry.id),
+      existsAgain: existsAgain(record),
       emptyFolder: (record.type === "Folder") && (open.length === 1),
       records: entry.records.length === 1 ? null : [first, ...entry.records.filter(r => r !== first)].map(r => ({
         index: r.index, name: recordName(r), type: typeLabel(r.type), icon: iconOf(r.type), restored: r.restored,
@@ -250,6 +270,9 @@ export class BinWindow extends HandlebarsApplicationMixin(ApplicationV2) {
       document.addEventListener(type, this.#onElsewhere, { capture: true });
     }
     element.addEventListener("keydown", event => this.#onKeyDown(event));
+    element.addEventListener("click", ({ target, shiftKey }) => { // Before "change", which doesn't know about Shift
+      if ( target.matches(".nrb-entry input") ) this.#range.shift = shiftKey;
+    });
     element.addEventListener("change", event => this.#onCheck(event));
     element.addEventListener("focusin", event => this.#onFocus(event));
     // Images that can't be loaded give way to the icon behind them. "error" doesn't bubble, so capture it.
@@ -264,7 +287,7 @@ export class BinWindow extends HandlebarsApplicationMixin(ApplicationV2) {
     if ( options.parts.includes("toolbar") ) {
       this.element.querySelector("[name=nrb-search]").addEventListener("input", ({ target }) => {
         this.#filter.text = target.value;
-        this.#applyFilter();
+        this.#changeFilter();
       });
     }
     if ( options.parts.includes("list") ) {
@@ -299,7 +322,15 @@ export class BinWindow extends HandlebarsApplicationMixin(ApplicationV2) {
     if ( !details.open || pre.dataset.loaded ) return;
     pre.dataset.loaded = "true";
     const { entryId, index } = this.#details;
-    const json = await this.#bin.payload(entryId, index);
+    let json;
+    try {
+      json = await this.#bin.payload(entryId, index);
+    } catch(err) {
+      console.error("Nik's Recycling Bin | Could not read the stored data.", err);
+      pre.textContent = _loc("NRB.Unavailable");
+      delete pre.dataset.loaded; // Opening it again tries again
+      return;
+    }
     const text = json ? JSON.stringify(JSON.parse(json), null, 2) : _loc("NRB.Reason.NoData");
     pre.textContent = text.length > JSON_SHOWN ? `${text.slice(0, JSON_SHOWN)}\n\n${_loc("NRB.JsonCut")}` : text;
   }
@@ -310,17 +341,14 @@ export class BinWindow extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Show and hide rows in place, without a new render. */
   #applyFilter() {
-    const words = this.#filter.text.toLowerCase().split(/\s+/).filter(Boolean);
-    const category = this.#filter.category;
+    const matches = this.#matcher();
     let visible = 0;
     for ( const day of this.element.querySelectorAll(".nrb-day") ) {
       let inDay = 0;
       for ( const row of day.querySelectorAll(".nrb-entry") ) {
         const entry = this.#bin.get(row.dataset.entryId);
-        const matches = !!entry && (!category || categoriesOf(entry).has(category))
-          && words.every(word => this.#searchText(entry).includes(word));
-        row.hidden = !matches;
-        if ( matches ) inDay++;
+        row.hidden = !entry || !matches(entry);
+        if ( !row.hidden ) inDay++;
       }
       day.hidden = !inDay;
       visible += inDay;
@@ -328,6 +356,30 @@ export class BinWindow extends HandlebarsApplicationMixin(ApplicationV2) {
     const nothing = this.element.querySelector(".nrb-no-match");
     if ( nothing ) nothing.hidden = visible > 0;
     this.#roveList();
+    this.#updateCheckShown();
+  }
+
+  /** The user has changed it: also show how many of the selected entries are still in sight. */
+  #changeFilter() {
+    this.#applyFilter();
+    if ( this.#checked.size ) this.render({ parts: ["footer"] });
+  }
+
+  /** @returns {(entry: object) => boolean}   Whether the search and the category show an entry */
+  #matcher() {
+    const words = this.#filter.text.toLowerCase().split(/\s+/).filter(Boolean);
+    const category = this.#filter.category;
+    return entry => (!category || categoriesOf(entry).has(category))
+      && words.every(word => this.#searchText(entry).includes(word));
+  }
+
+  /** The selected entries, without those the filter hides: nothing happens to what the user can't see. */
+  #checkedShown() {
+    const matches = this.#matcher();
+    return Array.from(this.#checked).filter(id => {
+      const entry = this.#bin.get(id);
+      return entry && matches(entry);
+    });
   }
 
   #searchText(entry) {
@@ -429,10 +481,19 @@ export class BinWindow extends HandlebarsApplicationMixin(ApplicationV2) {
   #onCheck({ target }) {
     if ( target.name === "nrb-category" ) {
       this.#filter.category = target.value;
-      return this.#applyFilter();
+      return this.#changeFilter();
+    }
+    if ( target.name === "nrb-check-shown" ) {
+      this.#checkRows(this.#listRows, target.checked);
+      return this.render({ parts: ["footer"] });
     }
     if ( target.matches(".nrb-entry input") ) {
-      toggle(this.#checked, target.closest(".nrb-entry").dataset.entryId, target.checked);
+      const rows = this.#listRows;
+      const row = target.closest(".nrb-entry");
+      const from = this.#range.shift ? rows.findIndex(r => r.dataset.entryId === this.#range.from) : -1;
+      const to = rows.indexOf(row);
+      this.#checkRows(from < 0 ? [row] : rows.slice(Math.min(from, to), Math.max(from, to) + 1), target.checked);
+      this.#range = { from: row.dataset.entryId, shift: false };
       return this.render({ parts: ["footer"] });
     }
     const { checked } = this.#details;
@@ -446,6 +507,24 @@ export class BinWindow extends HandlebarsApplicationMixin(ApplicationV2) {
       }
     }
     this.#updateRecordButtons();
+  }
+
+  #checkRows(rows, on) {
+    for ( const row of rows ) {
+      row.querySelector("input").checked = on;
+      toggle(this.#checked, row.dataset.entryId, on);
+    }
+    this.#updateCheckShown();
+  }
+
+  /** The checkbox in the toolbar, for all entries in sight. */
+  #updateCheckShown() {
+    const all = this.element.querySelector("[name=nrb-check-shown]");
+    const rows = this.#listRows;
+    const count = rows.filter(row => this.#checked.has(row.dataset.entryId)).length;
+    all.disabled = !rows.length;
+    all.checked = (count > 0) && (count === rows.length);
+    all.indeterminate = (count > 0) && (count < rows.length);
   }
 
   #updateRecordButtons() {
@@ -518,7 +597,7 @@ export class BinWindow extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** @this {BinWindow} */
   static #onRestoreChecked() {
-    return this.#restore(Array.from(this.#checked, entryId => ({ entryId })));
+    return this.#restore(this.#checkedShown().map(entryId => ({ entryId })));
   }
 
   /** @this {BinWindow} */
@@ -528,7 +607,7 @@ export class BinWindow extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** @this {BinWindow} */
   static #onRemoveChecked() {
-    return this.#remove(Array.from(this.#checked));
+    return this.#remove(this.#checkedShown());
   }
 
   /** @this {BinWindow} */
@@ -554,6 +633,15 @@ export class BinWindow extends HandlebarsApplicationMixin(ApplicationV2) {
 }
 
 /* -------------------------------------------- */
+
+/** Whether a document with this id is there, for example because an adventure was imported again. */
+function existsAgain(record) {
+  try {
+    return !!fromUuidSync(record.uuid, { strict: false, invalid: true });
+  } catch {
+    return false;
+  }
+}
 
 function toggle(set, value, on) {
   if ( on ) set.add(value);

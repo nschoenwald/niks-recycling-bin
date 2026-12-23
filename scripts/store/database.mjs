@@ -178,13 +178,18 @@ export async function protectStorage() {
 
 /**
  * Mark records of an entry as restored, in place.
+ * @param {object} entry
+ * @param {number[]} indexes
+ * @param {object} [options]
+ * @param {boolean} [options.freesData]   Whether the store drops their data, so that they don't take up room anymore
  * @returns {boolean}   Whether anything is left in the entry
  */
-export function applyRestored(entry, indexes) {
+export function applyRestored(entry, indexes, { freesData = true } = {}) {
+  const wanted = new Set(indexes);
   for ( const record of entry.records ) {
-    if ( record.restored || !indexes.includes(record.index) ) continue;
+    if ( record.restored || !wanted.has(record.index) ) continue;
     record.restored = true;
-    entry.bytes -= record.bytes;
+    if ( freesData ) entry.bytes -= record.bytes;
   }
   return entry.records.some(r => !r.restored);
 }

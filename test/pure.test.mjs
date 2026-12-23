@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { contentKey, createEntry, groupRecords } from "../scripts/capture/grouping.mjs";
 import { parentChain, planRestore } from "../scripts/restore/planner.mjs";
+import { decode, encode } from "../scripts/store/format.mjs";
 import { selectExpired, selectForSpace } from "../scripts/store/retention.mjs";
 import { imageOf, nameOf, summarize } from "../scripts/ui/describe.mjs";
 import { categoryOf, recordableTypes } from "../scripts/constants.mjs";
 
 const raw = (uuid, operation, { owners = [], userId = "gm", at = 1000 } = {}) => ({
-  operation, userId, userName: userId, at, uuid, owners, json: "{}",
+  operation, userId, userName: userId, at, uuid, owners: owners.length ? [owners] : [], json: "{}",
   meta: { id: uuid.split(".").at(-1), type: uuid.split(".").at(-2) }
 });
 const uuids = groups => groups.map(g => g.map(r => r.uuid).sort());
@@ -256,6 +257,50 @@ test("an unlinked token's actor needs the token and the world actor", async () =
   assert.deepEqual(created(plan), [["Actor.a"], ["Scene.s.Token.t"], ["Scene.s.Token.t.Actor.a.Item.i"]]);
 });
 
+test("38: links: a missing actor or level is offered or reported, siblings of a restored parent aren't", async () => {
+  const token = target("Scene.s.Token.t", { record: { links: [["Actor.a"], ["Scene.s.Level.l"]] } });
+  const there = ["Scene.s", "Scene.s.Level.l"];
+  assert.deepEqual(kinds(await planRestore([token], world({ there: [...there, "Actor.a"] }))), []);
+  let plan = await planRestore([token], world({ there }));
+  assert.deepEqual([kinds(plan), plan.problems[0].linkType, plan.problems[0].blocked, created(plan)],
+    [["linkGone"], "Actor", false, [["Scene.s.Token.t"]]]);
+  const bin = [target("Actor.a")];
+  plan = await planRestore([token], world({ there, bin }));
+  assert.deepEqual([kinds(plan), created(plan)], [["linkInBin"], [["Actor.a"], ["Scene.s.Token.t"]]]);
+  plan = await planRestore([token], world({ there, bin }), { "linkInBin:Actor.a": "without" });
+  assert.deepEqual(created(plan), [["Scene.s.Token.t"]]);
+  plan = await planRestore([token], world({ bin: [target("Scene.s")], there: ["Actor.a"] })); // The scene brings the level
+  assert.deepEqual(kinds(plan), ["parentInBin"]);
+  // One of several levels is enough, and many walls are one question
+  const walls = [1, 2, 3].map(i => target(`Scene.s.Wall.w${i}`, { record: { links: [["Scene.s.Level.x", "Scene.s.Level.l"]] } }));
+  assert.deepEqual(kinds(await planRestore(walls, world({ there }))), []);
+  plan = await planRestore(walls, world({ there: ["Scene.s"], bin: [target("Scene.s.Level.x")] }));
+  assert.deepEqual([kinds(plan), plan.problems[0].targets.length], [["linkInBin"], 3]);
+  assert.deepEqual(plan.steps.map(s => s.type), ["Level", "Wall"]);
+  // What refers to each other doesn't run in circles
+  const pair = ["a", "b"].map((id, i) => target(`Item.${id}`, { record: { links: [[`Item.${i ? "a" : "b"}`]] } }));
+  assert.equal((await planRestore([pair[0]], world({ bin: pair }))).steps[0].docs.length, 2);
+});
+
+/* ---- Format ---- */
+
+test("39: metadata survives the compact format, which is much smaller for many small documents", () => {
+  const id = i => String(i).padStart(16, "0");
+  const wall = i => ({ index: i, uuid: `Scene.${id(1)}.Wall.${id(i)}`, id: id(i), type: "Wall", pack: null, folderId: null,
+    childCounts: {}, subtype: null, name: null, img: null, parentUuid: `Scene.${id(1)}`, parentType: "Scene",
+    parentName: "Cave", rootName: "Cave", packLabel: null, folderName: null, bytes: 240, links: [[`Scene.${id(1)}.Level.l`]] });
+  const e = { id: "e", bytes: 5, records: Array.from({ length: 5000 }, (_, i) => wall(i)) };
+  Object.assign(e.records[1], { restored: true });
+  Object.assign(e.records[2], { name: "Gate \"x\"", type: "Tile", uuid: `Scene.${id(1)}.Tile.${id(2)}` });
+  Object.assign(e.records[3], { img: "a.webp", childCounts: { Item: 2 } });
+  const text = JSON.stringify(encode(e));
+  assert.deepEqual(decode(JSON.parse(text)), e);
+  assert.ok(text.length * 10 < JSON.stringify(e).length);
+  assert.equal(decode(e), e); // From before 14.1.0
+  const odd = { records: [{ index: 4, uuid: "Macro.x", id: "y" }] };
+  assert.equal(encode(odd), odd);
+});
+
 /* ---- Descriptions and types ---- */
 
 test("names, images and summaries", () => {
@@ -273,6 +318,8 @@ test("names, images and summaries", () => {
   assert.deepEqual([summarize(e(["Wall", "Wall"])).kind, summarize(e(["Wall", "Wall"])).count], ["same", 2]);
   const folder = summarize(e(["Folder", "Actor", "Folder"]));
   assert.deepEqual([folder.kind, folder.count, folder.record.id], ["container", 2, "0"]);
+  const bag = summarize({ records: [{ uuid: "Item.x", type: "Item", links: [["Item.bag"]] }, { uuid: "Item.bag", type: "Item" }] });
+  assert.deepEqual([bag.kind, bag.record.uuid], ["container", "Item.bag"]);
 });
 
 test("recordable types come from both lists, without the excluded ones", () => {

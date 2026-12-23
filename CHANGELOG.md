@@ -1,5 +1,32 @@
 # Changelog
 
+## 14.1.0
+
+**Fewer lost deletions**
+
+- **Compendiums:** what any GM deletes from a compendium is now recorded, not only what the first GM deletes. A compendium folder that is deleted with its contents brings its contents into the bin, too.
+- **Several GMs:** if the GM whose browser saves the deletions is still loading or has lost the connection, another connected GM steps in after about half a minute.
+- **Importing an adventure again no longer empties the bin.** Before, your deleted, customized scene disappeared from the bin as soon as another version of it was created. Now only Ctrl+Z and restoring take something out.
+- If you delete two versions of the same document shortly after each other, both are kept.
+
+**Restoring**
+
+- You are asked if something is missing that a document needs, such as a token's actor or the level of a wall. If it is in the bin, you can restore it as well.
+- A token and its attached regions are one entry now, and so are a D&D 5e container and its contents.
+- One damaged document no longer stops the others, and very large entries come back in several steps.
+
+**Window**
+
+- Select all entries shown with the new checkbox next to the search, or a range with Shift and a click.
+- "Restore" and "Remove" now only affect selected entries that you can see. Those hidden by the search are left alone.
+- The bin tells you if something could not be removed or read, instead of doing nothing or looking empty.
+- Entries that are being restored can't be removed by accident.
+
+**Changed**
+
+- Single cards have their own type under *What to remember*, and it is off by default: passing or recalling cards in a card game filled the bin. Card stacks are still recorded.
+- Entries with thousands of documents take up much less space, and the size limit counts more precisely.
+
 ## 14.0.2
 
 - **Fixed: new deletions could be missing from the top of the list.** They got a date in January 1970, and after a restart of the world they ended up below older entries. It looked as if a deleted item or feature couldn't be restored.

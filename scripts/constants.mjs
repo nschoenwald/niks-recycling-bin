@@ -38,13 +38,14 @@ export const CATEGORIES = Object.freeze({
       "RegionBehavior"]
   },
   journals: { initial: true, types: ["JournalEntry", "JournalEntryPage", "JournalEntryCategory"] },
-  tables: { initial: true, types: ["RollTable", "TableResult", "Cards", "Card"] },
+  tables: { initial: true, types: ["RollTable", "TableResult", "Cards"] },
   audio: { initial: true, types: ["Playlist", "PlaylistSound"] },
   macros: { initial: true, types: ["Macro"] },
   folders: { initial: true, types: ["Folder"] },
   other: { initial: true, types: ["Adventure"] },
   combat: { initial: false, types: ["Combat", "Combatant", "CombatantGroup"] },
   effects: { initial: false, types: ["ActiveEffect"] },
+  cards: { initial: false, types: ["Card"] }, // Passing or recalling a card deletes it from a hand
   chat: { initial: false, types: ["ChatMessage"] }
 });
 

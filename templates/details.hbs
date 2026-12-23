@@ -33,6 +33,7 @@
       {{/each}}
     </dl>
     {{#if emptyFolder}}<p class="hint">{{localize "NRB.EmptyFolder"}}</p>{{/if}}
+    {{#if existsAgain}}<p class="hint">{{localize "NRB.ExistsAgain"}}</p>{{/if}}
     <details class="nrb-json" data-sync="json">
       <summary>{{localize "NRB.Json"}}</summary>
       <pre tabindex="0"></pre>

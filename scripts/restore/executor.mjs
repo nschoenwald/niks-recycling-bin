@@ -8,7 +8,12 @@ import { worldState } from "./world.mjs";
  * @property {boolean} cancelled                             The user backed out: nothing was changed
  * @property {{uuid: string, name: string|null}[]} restored
  * @property {{uuid: string, name: string|null, reason: string}[]} failed
+ * @property {number} uncleared   How many of the restored ones could not be taken out of the bin
  */
+
+/** The most to create in one operation. The server cuts the connection at messages of 100 MB. */
+const DOCUMENTS_AT_ONCE = 500;
+const CHARACTERS_AT_ONCE = 10_000_000;
 
 /** Brings documents back: plans, asks, creates, and clears only what Foundry confirmed. */
 export class Restorer {
@@ -44,15 +49,18 @@ export class Restorer {
    */
   async restore(requests) {
     const free = requests.filter(({ entryId }) => !this.#running.has(entryId));
-    const result = { cancelled: false, restored: [], failed: [] };
+    const result = { cancelled: false, restored: [], failed: [], uncleared: 0 };
     if ( !free.length ) return { ...result, cancelled: true };
     for ( const { entryId } of free ) this.#running.add(entryId);
+    const releases = [this.#bin.reserve(free.map(r => r.entryId))];
     try {
       const plan = await this.#plan(free);
       if ( !plan ) return { ...result, cancelled: true };
+      releases.push(this.#bin.reserve(plan.steps.flatMap(step => step.docs.map(d => d.entryId)))); // Parents, folders
       await this.#execute(plan, result);
       return result;
     } finally {
+      for ( const release of releases ) release();
       for ( const { entryId } of free ) this.#running.delete(entryId);
     }
   }
@@ -63,8 +71,9 @@ export class Restorer {
   #targets(requests) {
     return requests.flatMap(({ entryId, indexes }) => {
       const entry = this.#bin.get(entryId);
+      const wanted = indexes ? new Set(indexes) : null;
       return (entry?.records ?? [])
-        .filter(record => !record.restored && (!indexes || indexes.includes(record.index)))
+        .filter(record => !record.restored && (!wanted || wanted.has(record.index)))
         .map(record => ({ entryId, deletedAt: entry.deletedAt, record }));
     });
   }
@@ -93,22 +102,7 @@ export class Restorer {
         if ( doc.needs.some(uuid => missing.has(uuid)) ) fail(doc, _loc("NRB.Reason.Dependency"));
         else docs.push(doc);
       }
-      if ( !docs.length ) continue;
-
-      let confirmed = [];
-      let reason = _loc("NRB.Reason.Refused");
-      try {
-        const ids = await this.#create(step, docs);
-        confirmed = docs.filter(doc => ids.has(doc.id));
-      } catch(err) {
-        console.error(`Nik's Recycling Bin | Could not restore ${step.docs.length} × ${step.type}`, err, step);
-        reason = err.message;
-      }
-      for ( const doc of docs ) {
-        if ( confirmed.includes(doc) ) result.restored.push({ uuid: doc.uuid, name: doc.name });
-        else fail(doc, reason);
-      }
-      if ( confirmed.length ) await this.#clear(confirmed);
+      for ( const part of inParts(docs) ) await this.#createPart(step, part, result, fail);
     }
 
     function fail(doc, reason) {
@@ -119,18 +113,61 @@ export class Restorer {
 
   /* -------------------------------------------- */
 
+  /** Create documents, and clear those from the bin that Foundry confirmed. */
+  async #createPart(step, docs, result, fail) {
+    const open = new Set(docs); // Without a result yet
+    let ids = new Set();
+    let reason = _loc("NRB.Reason.Refused");
+    try {
+      const ready = [];
+      for ( const doc of docs ) {
+        const data = await this.#read(step.type, doc);
+        if ( data ) ready.push({ doc, data });
+        else {
+          open.delete(doc);
+          fail(doc, _loc("NRB.Reason.NoData"));
+        }
+      }
+      if ( ready.length ) ids = await this.#create(step, ready);
+    } catch(err) {
+      console.error(`Nik's Recycling Bin | Could not restore ${docs.length} × ${step.type}`, err, step);
+      reason = err.message;
+    }
+    const confirmed = [];
+    for ( const doc of open ) {
+      if ( ids.has(doc.id) ) confirmed.push(doc);
+      else fail(doc, reason);
+    }
+    if ( !confirmed.length ) return;
+    for ( const doc of confirmed ) result.restored.push({ uuid: doc.uuid, name: doc.name });
+    if ( !(await this.#clear(confirmed)).ok ) result.uncleared += confirmed.length;
+  }
+
+  /* -------------------------------------------- */
+
   /**
-   * Create the documents of one step in one operation.
+   * A document's data, ready for its return. Fresh from the store, because Foundry changes it in place.
+   * @returns {Promise<object|null>}   Null if this one's data is missing or damaged
+   */
+  async #read(type, doc) {
+    const json = await this.#bin.payload(doc.entryId, doc.index);
+    try {
+      return json ? prepareData(type, JSON.parse(json), doc) : null;
+    } catch(err) {
+      console.error(`Nik's Recycling Bin | The stored data of ${doc.uuid} can't be read`, err);
+      return null;
+    }
+  }
+
+  /* -------------------------------------------- */
+
+  /**
+   * Create documents in one operation.
    * @returns {Promise<Set<string>>}   The ids Foundry confirmed
    */
-  async #create({ type, pack, parentUuid }, docs) {
-    const data = [];
-    for ( const doc of docs ) {
-      const json = await this.#bin.payload(doc.entryId, doc.index);
-      if ( !json ) throw new Error(_loc("NRB.Reason.NoData"));
-      data.push(prepareData(type, JSON.parse(json), doc)); // Fresh from the store: Foundry changes it in place
-    }
-    const operation = { keepId: true, renderSheet: false, [OPTION_KEY]: { restore: true } };
+  async #create({ type, pack, parentUuid }, ready) {
+    const data = ready.map(r => r.data);
+    const operation = { keepId: true, renderSheet: false, [OPTION_KEY]: { restore: this.#deletionsOf(ready) } };
     if ( type === "ChatMessage" ) Object.assign(operation, { notify: false, scroll: false });
     let created;
     if ( parentUuid ) {
@@ -147,6 +184,17 @@ export class Restorer {
 
   /* -------------------------------------------- */
 
+  /** Tells other GMs which of their own entries, kept in their browsers, are about the same deletion. */
+  #deletionsOf(ready) {
+    return Array.from(new Set(ready.map(r => r.doc.entryId))).flatMap(id => {
+      const entry = this.#bin.get(id);
+      return entry ? [{ contentKey: entry.contentKey, deletedAt: entry.deletedAt }] : [];
+    });
+  }
+
+  /* -------------------------------------------- */
+
+  /** @returns {Promise<Outcome>} */
   #clear(docs) {
     const marks = new Map();
     for ( const { entryId, index } of docs ) {
@@ -155,6 +203,23 @@ export class Restorer {
     }
     return this.#bin.markRestored(Array.from(marks, ([entryId, indexes]) => ({ entryId, indexes })));
   }
+}
+
+/* -------------------------------------------- */
+
+/** Split documents so that no operation gets too large. */
+function inParts(docs) {
+  const parts = [];
+  let size = 0;
+  for ( const doc of docs ) {
+    if ( !parts.length || (parts.at(-1).length >= DOCUMENTS_AT_ONCE) || (size + doc.bytes > CHARACTERS_AT_ONCE) ) {
+      parts.push([]);
+      size = 0;
+    }
+    parts.at(-1).push(doc);
+    size += doc.bytes;
+  }
+  return parts;
 }
 
 /* -------------------------------------------- */

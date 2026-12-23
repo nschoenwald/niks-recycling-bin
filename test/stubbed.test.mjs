@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { callHook, put, remove, start, world } from "./stubs.mjs";
+import { callHook, put, remove, start, undo, world } from "./stubs.mjs";
 import { confirmRemove, restoreAndReport } from "../scripts/ui/actions.mjs";
 import { prepareData } from "../scripts/restore/executor.mjs";
 import { MemoryStore } from "../scripts/store/memory.mjs";
@@ -42,7 +42,7 @@ test("10: deleted, undone, edited, deleted again: the newest version is offered"
   const { bin, restorer, settle } = await start();
   remove([put("Actor", { _id: "a", name: "Old" })]);
   await settle();
-  callHook("createActor", put("Actor", { _id: "a", name: "Old" })); // Ctrl+Z
+  undo(put("Actor", { _id: "a", name: "Old" }));
   await settle();
   assert.equal(bin.entries.length, 0);
   remove([put("Actor", { _id: "a", name: "New" })]);
@@ -55,7 +55,7 @@ test("10: deleted, undone, edited, deleted again: the newest version is offered"
 test("10b: undone before the deletion was even written", async () => {
   const { bin, settle } = await start();
   remove([put("Wall", { _id: "w" }, { parent: put("Scene", { _id: "s" }) })]);
-  callHook("createWall", put("Wall", { _id: "w" }, { parent: world.docs.get("Scene.s") }));
+  undo(put("Wall", { _id: "w" }, { parent: world.docs.get("Scene.s") }));
   await settle();
   assert.equal(bin.entries.length, 0);
 });
@@ -65,7 +65,7 @@ test("10c: a deletion after the undo stays, even if both are handled together", 
   remove([put("Actor", { _id: "a", name: "One" })]);
   collector.flush();
   await bin.settled();
-  callHook("createActor", put("Actor", { _id: "a" }));
+  undo(put("Actor", { _id: "a" }));
   await new Promise(resolve => setTimeout(resolve, 5));
   remove([put("Actor", { _id: "a", name: "Two" })]);
   await settle();
@@ -101,11 +101,13 @@ test("12: 1000 chat messages: nothing with chat off, one entry and one write wit
 });
 
 test("13: region behavior, and an item in a compendium actor", async () => {
-  const { bin, restorer, settle } = await start();
+  const { bin, restorer, settle, loaded } = await start();
   const scene = put("Scene", { _id: "s", name: "Cave" });
   const region = put("Region", { _id: "r", name: "Trap" }, { parent: scene });
   const actor = put("Actor", { _id: "a", name: "Orc" }, { pack: "world.monsters" });
   remove([put("RegionBehavior", { _id: "b", name: "Teleport", type: "teleportToken" }, { parent: region })]);
+  remove([put("Item", { _id: "i", name: "Axe" }, { parent: actor })], { userId: "player" }); // Not loaded here: nobody can record it
+  loaded.add("Compendium.world.monsters.Actor.a.Item.i");
   remove([put("Item", { _id: "i", name: "Axe" }, { parent: actor })], { userId: "player" });
   await settle();
   const [item, behavior] = ["Item", "RegionBehavior"].map(t => bin.entries.find(e => e.records[0].type === t));
@@ -212,3 +214,97 @@ for ( const [name, left] of [["QuotaExceededError", 1], ["UnknownError", 2]] ) {
     assert.ok(bin.volatile);
   });
 }
+
+/* ---- Clearing, relations and failures ---- */
+
+test("40: another version with the same id doesn't clear the bin, a restore clears only what it restored", async () => {
+  const { bin, restorer, settle } = await start();
+  const scene = (name, uses) => put("Scene", { _id: "s", name, uses });
+  remove([scene("Mine")]);
+  await settle();
+  callHook("createScene", scene("Pristine"), { keepId: true }, "gm"); // Importing the adventure again
+  await settle();
+  assert.deepEqual(bin.entries.map(e => e.records[0].name), ["Mine"]);
+  remove([world.docs.get("Scene.s")]);
+  await settle();
+  assert.equal(bin.entries.length, 2);
+  await restorer.restore([{ entryId: bin.entries.find(e => e.records[0].name === "Mine").id }]);
+  await settle();
+  assert.equal(world.docs.get("Scene.s").name, "Mine");
+  assert.deepEqual(bin.entries.map(e => e.records[0].name), ["Pristine"]);
+});
+
+test("41: undone while the deletion is still being written", async () => {
+  const { bin, collector, settle } = await start();
+  const actor = put("Actor", { _id: "a", name: "A" });
+  remove([actor]);
+  collector.flush();
+  undo(actor);
+  await settle();
+  assert.equal(bin.entries.length, 0);
+});
+
+test("42: attached regions and a container's contents are requested later, and still one entry", async () => {
+  const { bin, collector } = await start();
+  const scene = put("Scene", { _id: "s", name: "Cave" });
+  const token = put("Token", { _id: "t", name: "Paladin", actorId: "p" }, { parent: scene });
+  token.attachments = { regions: new Set(["aura"]) };
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  remove([token], { userId: "player" });
+  remove([put("Item", { _id: "bag", name: "Bag" })], { options: { deleteContents: true } });
+  await wait(500); // Longer than the usual wait
+  assert.equal(bin.entries.length, 0);
+  remove([put("Region", { _id: "r", name: "Aura", attachment: { token: "t" } }, { parent: scene })]); // By the GM's client
+  remove([put("Item", { _id: "i", name: "Rope", system: { container: "bag" } })]);
+  collector.flush();
+  await bin.settled();
+  assert.deepEqual(bin.entries.map(e => e.records.map(r => r.name).join("+")).sort(), ["Bag+Rope", "Paladin+Aura"]);
+  assert.deepEqual(bin.find("Scene.s.Token.t").record.links, [["Actor.p"]]);
+});
+
+test("43: one document without data doesn't stop the others", async () => {
+  const { bin, restorer, settle } = await start();
+  remove(["a", "b", "c"].map(id => put("Actor", { _id: id, name: id })));
+  await settle();
+  const payload = bin.payload.bind(bin);
+  bin.payload = async (id, index) => index === 1 ? undefined : (index === 2 ? "{broken" : payload(id, index));
+  let result = await restorer.restore([{ entryId: bin.entries[0].id }]);
+  assert.deepEqual([result.restored.length, result.failed.map(f => f.reason)], [1, ["NRB.Reason.NoData", "NRB.Reason.NoData"]]);
+  bin.payload = async () => { throw new Error("offline"); };
+  result = await restorer.restore([{ entryId: bin.entries[0].id }]);
+  assert.deepEqual(result.failed.map(f => f.reason), ["offline", "offline"]);
+});
+
+test("44: many documents are created in several operations", async () => {
+  const { bin, restorer, settle } = await start();
+  remove(Array.from({ length: 1200 }, (_, i) => put("Macro", { _id: `m${i}`, name: "m" })));
+  await settle();
+  const result = await restorer.restore([{ entryId: bin.entries[0].id }]);
+  assert.deepEqual(world.creations.map(c => c.data.length), [500, 500, 200]);
+  assert.deepEqual([result.restored.length, bin.entries.length], [1200, 0]);
+});
+
+test("45: what is being restored can't be removed", async () => {
+  let removed;
+  const { bin, restorer, settle } = await start({ ask: async () => {
+    removed = await confirmRemove(bin, [bin.entries[0].id], { title: "", text: "" });
+    return {};
+  } });
+  remove([put("Actor", { _id: "a", name: "Orc", folder: "gone" })]);
+  await settle();
+  const result = await restoreAndReport(restorer, [{ entryId: bin.entries[0].id }]);
+  assert.deepEqual([removed, world.notes[0][1], result.restored.length, bin.entries.length], [false, "NRB.Remove.Busy", 1, 0]);
+});
+
+test("46: clearing thousands of documents doesn't block the browser", async () => {
+  const { bin, collector } = await start();
+  const walls = Array.from({ length: 5000 }, (_, i) => put("Macro", { _id: `w${i}` }));
+  remove(walls);
+  collector.flush();
+  await bin.settled();
+  const created = new Map(walls.map(w => [w.uuid, { at: Date.now() + 1, restored: null }]));
+  const begin = performance.now();
+  await bin.markCreated(created);
+  assert.equal(bin.entries.length, 0);
+  assert.ok(performance.now() - begin < 150);
+});

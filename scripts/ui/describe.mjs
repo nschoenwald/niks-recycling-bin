@@ -66,6 +66,10 @@ export function summarize(entry) {
   if ( (roots.length === 1) && (records.length > 1) ) {
     return { kind: "container", count: records.length - 1, record: roots[0], type: roots[0].type };
   }
+  // A container with its contents, or a token with its attached regions: all but one refer to another one
+  const uuids = new Set(records.map(r => r.uuid));
+  const outer = records.filter(r => !r.links?.some(link => link.some(uuid => uuids.has(uuid))));
+  if ( outer.length === 1 ) return { kind: "container", count: records.length - 1, record: outer[0], type: outer[0].type };
   const types = new Set(records.map(r => r.type));
   const record = records.find(r => r.img) ?? records[0];
   if ( types.size === 1 ) return { kind: "same", count: records.length, record, type: records[0].type };

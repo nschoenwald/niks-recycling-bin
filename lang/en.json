@@ -11,16 +11,21 @@
     "UsageOne": "1 entry · {size}",
     "Checked": "{count} selected",
     "CheckAll": "Select all",
+    "CheckShown": "Select all entries shown",
     "CheckEntry": "Select {name}",
     "RestoreEntry": "Restore {name}",
     "NoMatch": "Nothing matches your search.",
+    "Loading": "Loading…",
+    "Unavailable": "The stored data can't be read right now. Try again in a moment.",
     "Json": "Data (JSON)",
     "JsonCut": "… The rest isn't shown. \"Copy JSON\" copies everything.",
     "Copied": "JSON copied to the clipboard.",
     "EmptyFolder": "Only the folder itself was deleted. Its contents moved elsewhere, so it comes back empty.",
+    "ExistsAgain": "A document with this ID exists again, perhaps in another version. When you restore this one, you are asked what to do.",
     "Trouble": {
       "browser": "The Recycling Bin can't save deleted documents in the world right now. They are kept in this browser until it works again.",
-      "memory": "The Recycling Bin can't save deleted documents. What is deleted now can only be restored until you reload or close this tab."
+      "memory": "The Recycling Bin can't save deleted documents. What is deleted now can only be restored until you reload or close this tab.",
+      "unreadable": "The Recycling Bin can't read all of its entries right now, so some may be missing here. Open this window again to retry."
     },
     "OnlyHere": "Only in this browser",
     "Empty": {
@@ -59,13 +64,16 @@
       "Many": "Remove {count} entries from the bin?",
       "All": "Remove all {count} entries from the bin, including those hidden by the search?",
       "Final": "What is removed here can't be restored anymore.",
-      "FinalShared": "What is removed here can't be restored anymore, not by other GMs either."
+      "FinalShared": "What is removed here can't be restored anymore, not by other GMs either.",
+      "Failed": "Not everything could be removed from the bin. The console has the details.",
+      "Busy": "What is being restored right now stays in the bin."
     },
     "Report": {
       "One": "\"{name}\" was restored.",
       "All": "{count} documents were restored.",
       "Partly": "{restored} documents were restored, {failed} were not: {reason} The console has the details.",
-      "None": "Nothing was restored: {reason} It is still in the bin, and the console has the details."
+      "None": "Nothing was restored: {reason} It is still in the bin, and the console has the details.",
+      "NotCleared": "The restored documents could not be taken out of the bin. You can remove their entries by hand."
     },
     "Reason": {
       "Refused": "Foundry, the game system or a module refused to create it.",
@@ -106,6 +114,16 @@
         "Title": "Folder no longer exists",
         "Text": "The folder of these documents is gone. They will be put at the top level."
       },
+      "linkInBin": {
+        "Title": "{link} \"{name}\" was deleted too",
+        "Text": "These documents refer to \"{name}\", which is also in the bin. Without it, they may not work as before.",
+        "restore": "Restore \"{name}\" too",
+        "without": "Restore them without it"
+      },
+      "linkGone": {
+        "Title": "{link} no longer exists",
+        "Text": "These documents refer to a document that is gone and isn't in the bin. They will be restored, but may not work as before."
+      },
       "packMissing": {
         "Title": "Compendium \"{pack}\" is missing",
         "Text": "The compendium was deleted, or its module is turned off.",
@@ -129,13 +147,14 @@
       "actors": "Actors and items",
       "scenes": "Scenes and their contents",
       "journals": "Journals",
-      "tables": "Tables and cards",
+      "tables": "Tables and card stacks",
       "audio": "Audio",
       "macros": "Macros",
       "folders": "Folders",
       "other": "Adventures and others",
       "combat": "Combat",
       "effects": "Active effects",
+      "cards": "Single cards",
       "chat": "Chat messages"
     },
     "Settings": {

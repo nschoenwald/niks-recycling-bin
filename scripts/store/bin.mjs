@@ -1,10 +1,17 @@
 import { MemoryStore } from "./memory.mjs";
-import { selectExpired, selectForSpace } from "./retention.mjs";
+import { decode, encode } from "./format.mjs";
+import { selectExpired, selectForSpace, sizeOf } from "./retention.mjs";
 
 /** Two clients record the same deletion at almost the same time. */
 const DUPLICATE_WINDOW = 10_000;
 
 /**
+ * @typedef Outcome   What became of a change. The promises never reject, so that nobody has to handle errors twice, but
+ *   whoever tells the user about a change has to look at it.
+ * @property {boolean} ok
+ * @property {any} [value]
+ * @property {Error} [error]
+ *
  * @typedef {"world"|"browser"|"memory"} Place
  * - world: the compendium on the server, shared by all GMs
  * - browser: this user's entries in this browser
@@ -16,8 +23,8 @@ const DUPLICATE_WINDOW = 10_000;
  * memory, the documents' data in its place. New entries go to the first place in the list above that accepts them,
  * or skip the world if the settings say so. Entries stuck in the browser follow once the world accepts them.
  *
- * Knows nothing about the window: it dispatches "change" when its content changes, and "trouble" when a place refuses
- * to store something.
+ * Knows nothing about the window: it dispatches "change" when its content changes, "stored" when it has learned of
+ * entries in the world, and "trouble" when a place refuses to store something.
  */
 export class Bin extends EventTarget {
   #entries = new Map();
@@ -25,10 +32,16 @@ export class Bin extends EventTarget {
   /** Entry id → where it is. @type {Map<string, Place>} */
   #places = new Map();
 
-  /** Document uuid → ids of the entries it is in. Keeps the create hooks cheap. */
+  /** Document uuid → entry id → its record, without the restored ones. @type {Map<string, Map<string, object>>} */
   #index = new Map();
 
-  /** Entries this client has put into the world. */
+  /** Document uuid → number of entries that are being written. */
+  #incoming = new Map();
+
+  /** Entry id → number of restores that need it. Neither the user nor the limits may remove it meanwhile. */
+  #reserved = new Map();
+
+  /** Entries this client has stored itself, wherever they are. */
   #own = new Set();
 
   #stores;
@@ -36,6 +49,8 @@ export class Bin extends EventTarget {
   #usesWorld;
 
   #isRecorder;
+
+  #isGM;
 
   #queue = Promise.resolve();
 
@@ -53,6 +68,12 @@ export class Bin extends EventTarget {
   /** Whether new entries are only in this browser, because the world refused to store them. */
   detached = false;
 
+  /** Whether the entries haven't been read yet. */
+  loading = true;
+
+  /** Places whose entries could not be read the last time. @type {Set<Place>} */
+  unreadable = new Set();
+
   /**
    * @param {object} config
    * @param {string} config.worldId
@@ -61,19 +82,21 @@ export class Bin extends EventTarget {
    * @param {WorldStore} [config.worldStore]
    * @param {() => boolean} [config.usesWorld]    Whether the settings want new entries in the world
    * @param {() => boolean} [config.isRecorder]   Whether this client is the one GM that looks after the world's entries
+   * @param {(userId: string) => boolean} [config.isGM]
    * @param {(message: object) => void} [config.tell]   Passes changes of the world's entries on to the other GMs
    * @param {() => {days: number, entries: number, bytes: number}} config.limits
    * @param {() => number} [config.now]
    * @param {BroadcastChannel} [config.channel]   Tells this user's other tabs about changes in the browser
    */
   constructor({ worldId, userId, database, limits, worldStore = null, usesWorld = () => false, isRecorder = () => true,
-    tell = () => {}, now = Date.now, channel = null }) {
+    isGM = () => false, tell = () => {}, now = Date.now, channel = null }) {
     super();
     this.worldId = worldId;
     this.userId = userId;
     this.#stores = { world: worldStore, browser: database, memory: new MemoryStore() };
     this.#usesWorld = () => !!worldStore && usesWorld();
     this.#isRecorder = isRecorder;
+    this.#isGM = isGM;
     this.#tell = tell;
     this.#limits = limits;
     this.#now = now;
@@ -89,9 +112,14 @@ export class Bin extends EventTarget {
   /*  Reading                                     */
   /* -------------------------------------------- */
 
-  /** Whether this client has to record deletions. With a common bin, one GM does it for all. */
-  get records() {
-    return !this.#usesWorld() || this.#isRecorder();
+  /**
+   * Whether this client has to record a deletion. With a common bin, one GM does it for all. The exception are
+   * compendiums: only the client that deletes from one is sure to have the documents loaded.
+   * @param {{pack: string|null, userId: string}} deletion   Where from, and who deleted it
+   */
+  isResponsible({ pack, userId }) {
+    if ( !this.#usesWorld() ) return true;
+    return (pack && this.#isGM(userId)) ? (userId === this.userId) : this.#isRecorder();
   }
 
   /** @returns {object[]}   Newest first. Treat as read-only. */
@@ -102,7 +130,7 @@ export class Bin extends EventTarget {
   /** @returns {number}   Characters of stored data, close to the bytes used */
   get bytes() {
     let sum = 0;
-    for ( const entry of this.#entries.values() ) sum += entry.bytes;
+    for ( const entry of this.#entries.values() ) sum += sizeOf(entry);
     return sum;
   }
 
@@ -120,8 +148,14 @@ export class Bin extends EventTarget {
     return this.#usesWorld() && this.#isLocal(id);
   }
 
+  /** Whether a document is in the bin and not restored, or just on its way into it. */
   has(uuid) {
-    return this.#index.has(uuid);
+    return this.#index.has(uuid) || this.#incoming.has(uuid);
+  }
+
+  /** @returns {object[]}   The entries a document is in, without those it was restored from */
+  entriesWith(uuid) {
+    return Array.from(this.#index.get(uuid)?.keys() ?? [], id => this.#entries.get(id));
   }
 
   /**
@@ -130,11 +164,9 @@ export class Bin extends EventTarget {
    */
   find(uuid) {
     let newest = null;
-    for ( const id of this.#index.get(uuid) ?? [] ) {
-      const entry = this.#entries.get(id);
-      if ( newest && (newest.deletedAt >= entry.deletedAt) ) continue;
-      const record = entry.records.find(r => (r.uuid === uuid) && !r.restored);
-      if ( record ) newest = { entryId: id, deletedAt: entry.deletedAt, record };
+    for ( const [id, record] of this.#index.get(uuid) ?? [] ) {
+      const { deletedAt } = this.#entries.get(id);
+      if ( !newest || (newest.deletedAt < deletedAt) ) newest = { entryId: id, deletedAt, record };
     }
     return newest;
   }
@@ -170,16 +202,30 @@ export class Bin extends EventTarget {
     return this.moveToWorld();
   }
 
-  /** Read everything again, in case this client has missed a change. */
-  reload() {
-    return this.#enqueue(() => this.#load());
+  /** Read everything again, in case this client has missed a change. Also tries again what the world has refused. */
+  async reload() {
+    const outcome = await this.#enqueue(() => this.#load());
+    if ( this.detached && !this.unreadable.has("world") ) {
+      this.detached = false;
+      this.moveToWorld();
+    }
+    return outcome;
   }
 
-  /** @param {{entry: object, payloads: string[]}[]} additions */
+  /**
+   * @param {{entry: object, payloads: string[]}[]} additions
+   * @returns {Promise<Outcome>}
+   */
   add(additions) {
+    const uuids = additions.flatMap(({ entry }) => entry.records.map(r => r.uuid));
+    count(this.#incoming, uuids, 1);
     return this.#enqueue(async () => {
       const wasDetached = this.detached;
-      for ( const { entry, payloads } of additions ) await this.#write(entry, payloads);
+      try {
+        for ( const { entry, payloads } of additions ) await this.#write(entry, payloads);
+      } finally {
+        count(this.#incoming, uuids, -1);
+      }
       try {
         await this.#applyLimits();
       } finally {
@@ -200,14 +246,30 @@ export class Bin extends EventTarget {
     }
   }
 
-  /** @param {string[]} ids */
+  /**
+   * Keep entries from being removed by this client.
+   * @param {string[]} ids
+   * @returns {() => void}   Ends it
+   */
+  reserve(ids) {
+    ids = Array.from(new Set(ids));
+    count(this.#reserved, ids, 1);
+    return () => count(this.#reserved, ids, -1);
+  }
+
+  /**
+   * @param {string[]} ids
+   * @returns {Promise<Outcome>}   The value is the number of entries that stay because they are being restored
+   */
   remove(ids) {
     return this.#enqueue(async () => {
+      const free = ids.filter(id => !this.#reserved.has(id));
       try {
-        await this.#remove(ids);
+        await this.#remove(free);
       } finally {
         this.#changed();
       }
+      return ids.length - free.length;
     });
   }
 
@@ -218,40 +280,55 @@ export class Bin extends EventTarget {
     });
   }
 
-  /** @param {{entryId: string, indexes: number[]}[]} marks */
+  /**
+   * @param {{entryId: string, indexes: number[]}[]} marks
+   * @returns {Promise<Outcome>}
+   */
   markRestored(marks) {
     return this.#enqueue(() => this.#mark(marks));
   }
 
   /**
-   * Documents exist again, no matter who or what brought them back: their records are done.
-   * @param {Map<string, {at: number, restoredBy: string|null}>} created   By uuid: when it was created, and the user
-   *   who restored it with this module. Later deletions stay in the bin.
+   * Documents came back by an undo, or another client has restored them with this module. Anything else that creates a
+   * document with a known id, such as importing an adventure again, leaves the bin alone: it may be another version.
+   * @param {Map<string, {at: number, restored: {contentKey: string, deletedAt: number}[]|null}>} created
+   *   By uuid: when it was created, and the deletions it was restored from, or null for an undo
    */
   markCreated(created) {
     return this.#enqueue(async () => {
       const marks = new Map();
-      for ( const [uuid, { at, restoredBy }] of created ) {
-        // One client updates the world's entries: the one that restored the document, or else the one that records
-        const isMine = restoredBy ? (restoredBy === this.userId) : this.#isRecorder();
-        for ( const id of this.#index.get(uuid) ?? [] ) {
-          const entry = this.#entries.get(id);
-          if ( (entry.deletedAt > at) || ((this.#places.get(id) === "world") && !isMine) ) continue;
-          if ( !marks.has(id) ) marks.set(id, []);
-          for ( const r of entry.records ) if ( r.uuid === uuid ) marks.get(id).push(r.index);
+      const mark = (id, record) => {
+        if ( !marks.has(id) ) marks.set(id, []);
+        marks.get(id).push(record.index);
+      };
+      for ( const [uuid, { at, restored }] of created ) {
+        const candidates = this.entriesWith(uuid).filter(e => e.deletedAt <= at);
+        if ( restored ) { // Whoever restored it takes care of the world's entry
+          for ( const deletion of restored ) {
+            const distance = entry => Math.abs(entry.deletedAt - deletion.deletedAt);
+            const [closest] = candidates.filter(e => this.#isLocal(e.id) && isSameDeletion(e, deletion))
+              .sort((a, b) => distance(a) - distance(b));
+            if ( closest ) mark(closest.id, this.#index.get(uuid).get(closest.id));
+          }
+          continue;
         }
+        // An undo brings back what was deleted last
+        const newest = candidates.reduce((a, b) => (a && (a.deletedAt >= b.deletedAt)) ? a : b, null);
+        if ( !newest || (this.isShared(newest.id) && !this.#isRecorder()) ) continue;
+        mark(newest.id, this.#index.get(uuid).get(newest.id));
       }
-      if ( marks.size ) await this.#mark(Array.from(marks, ([id, indexes]) => ({ entryId: id, indexes })));
+      if ( marks.size ) await this.#mark(Array.from(marks, ([entryId, indexes]) => ({ entryId, indexes })));
     });
   }
 
   /**
    * Another GM has changed the world's entries.
-   * @param {{stored?: object[], gone?: string[]}} message
+   * @param {{stored?: object[], gone?: string[]}} message   The entries as `encode` writes them
    */
   receive({ stored = [], gone = [] }) {
     return this.#enqueue(async () => {
-      for ( const entry of stored ) if ( !this.#isLocal(entry.id) ) this.#remember(entry, "world");
+      for ( const data of stored ) if ( !this.#isLocal(data.id) ) this.#remember(decode(data), "world");
+      if ( stored.length ) this.dispatchEvent(new Event("stored"));
       for ( const id of gone ) if ( !this.#isLocal(id) ) this.#forget(id);
       this.dispatchEvent(new Event("change"));
     });
@@ -276,10 +353,17 @@ export class Bin extends EventTarget {
   /*  Internals: everything below runs in the queue */
   /* -------------------------------------------- */
 
-  /** One change after the other. A failed one is logged and doesn't stop the next. */
+  /**
+   * One change after the other. A failed one is logged and doesn't stop the next.
+   * @returns {Promise<Outcome>}
+   */
   #enqueue(work) {
-    this.#queue = this.#queue.then(work).catch(err => console.error("Nik's Recycling Bin |", err));
-    return this.#queue;
+    const outcome = this.#queue.then(work).then(value => ({ ok: true, value }), error => {
+      console.error("Nik's Recycling Bin |", error);
+      return { ok: false, error };
+    });
+    this.#queue = outcome;
+    return outcome;
   }
 
   #isLocal(id) {
@@ -291,10 +375,10 @@ export class Bin extends EventTarget {
     this.#forget(entry.id);
     this.#entries.set(entry.id, entry);
     this.#places.set(entry.id, place);
-    for ( const { uuid, restored } of entry.records ) {
-      if ( restored ) continue;
-      if ( !this.#index.has(uuid) ) this.#index.set(uuid, new Set());
-      this.#index.get(uuid).add(entry.id);
+    for ( const record of entry.records ) {
+      if ( record.restored ) continue;
+      if ( !this.#index.has(record.uuid) ) this.#index.set(record.uuid, new Map());
+      this.#index.get(record.uuid).set(entry.id, record);
     }
   }
 
@@ -322,8 +406,10 @@ export class Bin extends EventTarget {
         entries = await store.list(this.worldId, this.userId);
       } catch(err) {
         console.error(`Nik's Recycling Bin | Could not read the entries (${place}).`, err);
+        this.unreadable.add(place);
         continue;
       }
+      this.unreadable.delete(place);
       for ( const [id, where] of [...this.#places] ) if ( where === place ) this.#forget(id);
       const moved = []; // In the world already, but the tab was closed before they were removed here
       for ( const entry of entries ) {
@@ -331,7 +417,9 @@ export class Bin extends EventTarget {
         else this.#remember(entry, place);
       }
       if ( moved.length ) await store.remove(moved);
+      if ( (place === "world") && entries.length ) this.dispatchEvent(new Event("stored"));
     }
+    this.loading = false;
     this.dispatchEvent(new Event("change"));
   }
 
@@ -350,6 +438,9 @@ export class Bin extends EventTarget {
   /* -------------------------------------------- */
 
   async #write(entry, payloads) {
+    // The same documents once more, a moment later: they came back in between, and may have been another version
+    const isRepeated = this.entries.some(e => this.#own.has(e.id) && isSameDeletion(e, entry));
+    if ( isRepeated ) entry = { ...entry, id: foundry.utils.randomID() };
     if ( this.#usesWorld() && this.#stores.world.fits(entry) ) {
       try {
         await this.#writeToWorld(entry, payloads);
@@ -362,11 +453,14 @@ export class Bin extends EventTarget {
     }
     if ( this.#stores.browser ) {
       try {
-        return this.#remember(await this.#writeToBrowser(entry, payloads), "browser");
+        const stored = await this.#writeToBrowser(entry, payloads, isRepeated ? 0 : DUPLICATE_WINDOW);
+        if ( stored === entry ) this.#own.add(entry.id);
+        return this.#remember(stored, "browser");
       } catch(err) {
         this.#trouble("memory", err);
       }
     }
+    this.#own.add(entry.id);
     this.#remember(await this.#stores.memory.add(entry, payloads), "memory");
   }
 
@@ -376,25 +470,36 @@ export class Bin extends EventTarget {
    */
   async #writeToWorld(entry, payloads) {
     const others = this.entries.filter(e => (this.#places.get(e.id) === "world") && !this.#own.has(e.id));
-    if ( others.some(e => isSameDeletion(e, entry)) ) return;
-    // An entry of its own with this id: the documents came back and were deleted again
-    if ( this.#entries.has(entry.id) ) entry = { ...entry, id: foundry.utils.randomID() };
+    if ( others.some(e => isSameDeletion(e, entry) || this.#covers(e, entry)) ) return;
     const stored = await this.#stores.world.add(entry, payloads);
     if ( stored === entry ) this.#own.add(entry.id);
     this.#remember(stored, "world");
-    this.#tell({ stored: [stored] });
+    this.#tell({ stored: [encode(stored)] });
+    this.dispatchEvent(new Event("stored"));
   }
 
-  /** If there is no room, make some once. */
-  async #writeToBrowser(entry, payloads) {
+  /** Whether an entry holds all of what another one of the same time does. Not every client sees every document. */
+  #covers(entry, other) {
+    return (Math.abs(entry.deletedAt - other.deletedAt) < DUPLICATE_WINDOW)
+      && other.records.every(r => this.#index.get(r.uuid)?.has(entry.id));
+  }
+
+  /**
+   * If there is no room, make some once.
+   * @param {object} entry
+   * @param {string[]} payloads
+   * @param {number} duplicateWindow   In this time, the same documents count as recorded by another tab
+   */
+  async #writeToBrowser(entry, payloads, duplicateWindow) {
     const { browser } = this.#stores;
     try {
-      return await browser.add(entry, payloads, DUPLICATE_WINDOW);
+      return await browser.add(entry, payloads, duplicateWindow);
     } catch(err) {
       // Older entries are only given up where that can help. It didn't help before if the bin is volatile.
       if ( this.volatile || (err.name !== "QuotaExceededError") ) throw err;
-      await this.#remove(selectForSpace(this.entries.filter(e => this.#places.get(e.id) === "browser"), entry.bytes));
-      return browser.add(entry, payloads, DUPLICATE_WINDOW);
+      const removable = this.entries.filter(e => (this.#places.get(e.id) === "browser") && !this.#reserved.has(e.id));
+      await this.#remove(selectForSpace(removable, entry.bytes));
+      return browser.add(entry, payloads, duplicateWindow);
     }
   }
 
@@ -403,7 +508,7 @@ export class Bin extends EventTarget {
     const place = this.#places.get(id);
     if ( !entry || !this.#isLocal(id) ) return;
     const store = this.#stores[place];
-    const isKnown = this.entries.some(e => (this.#places.get(e.id) === "world") && isSameDeletion(e, entry));
+    const isKnown = this.entries.some(e => this.isShared(e.id) && !this.#own.has(e.id) && isSameDeletion(e, entry));
     if ( !isKnown ) {
       const payloads = [];
       for ( const { index } of entry.records ) payloads[index] = await store.payload(id, index) ?? null;
@@ -413,7 +518,8 @@ export class Bin extends EventTarget {
       } catch(err) {
         return this.#trouble("browser", err);
       }
-      this.#tell({ stored: [stored] });
+      if ( stored === entry ) this.#own.add(id);
+      this.#tell({ stored: [encode(stored)] });
       this.#remember(stored, "world");
     }
     else this.#forget(id);
@@ -423,21 +529,30 @@ export class Bin extends EventTarget {
 
   /* -------------------------------------------- */
 
+  /** One place that fails doesn't keep the others from removing theirs. */
   async #remove(ids) {
+    const errors = [];
     for ( const [place, store] of Object.entries(this.#stores) ) {
       const here = ids.filter(id => this.#places.get(id) === place);
       if ( !here.length || !store ) continue;
-      await store.remove(here);
+      try {
+        await store.remove(here);
+      } catch(err) {
+        errors.push(err);
+        continue;
+      }
       for ( const id of here ) this.#forget(id);
       if ( place === "world" ) this.#tell({ gone: here });
     }
+    if ( errors.length ) throw errors[0];
   }
 
   /** The limits count for the world's entries and for this browser's separately. One client clears up in the world. */
   async #applyLimits() {
     const groups = [this.entries.filter(e => this.#isLocal(e.id))];
     if ( this.#isRecorder() ) groups.push(this.entries.filter(e => !this.#isLocal(e.id)));
-    const expired = groups.flatMap(entries => selectExpired(entries, this.#limits(), this.#now()));
+    const expired = groups.flatMap(entries => selectExpired(entries, this.#limits(), this.#now()))
+      .filter(id => !this.#reserved.has(id));
     if ( expired.length ) await this.#remove(expired);
     return expired.length > 0;
   }
@@ -452,7 +567,7 @@ export class Bin extends EventTarget {
         if ( entry ) this.#remember(entry, place);
         else this.#forget(id);
         if ( place !== "world" ) continue;
-        if ( entry ) news.stored.push(entry);
+        if ( entry ) news.stored.push(encode(entry));
         else news.gone.push(id);
       }
     } finally {
@@ -463,6 +578,15 @@ export class Bin extends EventTarget {
 }
 
 /* -------------------------------------------- */
+
+/** Count keys up or down. Those at zero are gone. */
+function count(map, keys, step) {
+  for ( const key of keys ) {
+    const value = (map.get(key) ?? 0) + step;
+    if ( value > 0 ) map.set(key, value);
+    else map.delete(key);
+  }
+}
 
 function isSameDeletion(a, b) {
   return (a.contentKey === b.contentKey) && (Math.abs(a.deletedAt - b.deletedAt) < DUPLICATE_WINDOW);

@@ -25,7 +25,8 @@ import { CREATE_FIRST } from "../constants.mjs";
  * @property {string|null} choice  The choice this plan was made with
  * @property {boolean} blocked     These documents can't be restored
  * @property {Target[]} targets    The documents concerned
- * @property {Target|null} missing The bin's record of the missing parent or folder, if it has one
+ * @property {Target|null} missing The bin's record of the missing parent, folder or link, if it has one
+ * @property {string|null} linkType  Type of a missing link
  */
 
 /**
@@ -66,6 +67,8 @@ class Plan {
     this.selected = new Map();
     this.claimed = new Set();
     this.duplicates = [];
+    /** Whether documents that others refer to exist. Many refer to the same one. */
+    this.there = new Map();
     for ( const target of [...targets].sort((a, b) => b.deletedAt - a.deletedAt) ) {
       const uuid = target.record.uuid;
       if ( this.selected.has(uuid) ) this.duplicates.push(target);
@@ -76,16 +79,23 @@ class Plan {
   /* -------------------------------------------- */
 
   /** Note a problem. Documents with the same one share a question. Returns the choice that applies. */
-  problem(target, kind, key, { choices = [], fallback = null, blocked = false, missing = null } = {}) {
+  problem(target, kind, key, { choices = [], fallback = null, blocked = false, missing = null, linkType = null } = {}) {
     const id = `${kind}:${key}`;
     if ( !this.problems.has(id) ) {
       const answer = this.answers[id];
       const choice = choices.includes(answer) ? answer : fallback;
-      this.problems.set(id, { id, kind, choices, choice, blocked, missing, targets: [] });
+      this.problems.set(id, { id, kind, choices, choice, blocked, missing, linkType, targets: [] });
     }
     const problem = this.problems.get(id);
     problem.targets.push(target);
     return problem.choice;
+  }
+
+  /** Add a document to a question that came up already. */
+  join(target, kind, key) {
+    const problem = this.problems.get(`${kind}:${key}`);
+    if ( problem && !problem.targets.includes(target) ) problem.targets.push(target);
+    return problem ?? null;
   }
 
   /* -------------------------------------------- */
@@ -101,7 +111,45 @@ class Plan {
     this.items.set(uuid, null); // Not planned, unless it gets to the end
     const item = await (target.record.parentUuid ? this.#embedded(target) : this.#primary(target));
     this.items.set(uuid, item);
+    if ( item ) await this.#links(item);
     return item;
+  }
+
+  /* -------------------------------------------- */
+
+  /**
+   * Look for documents this one refers to: a token's actor, the level of a wall. It can be restored without them, but
+   * may not be of much use then.
+   */
+  async #links({ target, pack, needs }) {
+    const { record } = target;
+    if ( (record.pack ?? null) !== pack ) return; // It goes somewhere else anyway
+    for ( const uuids of record.links ?? [] ) {
+      // Its siblings come back inside of the parent
+      if ( needs.includes(record.parentUuid) && uuids[0].startsWith(`${record.parentUuid}.`) ) continue;
+      const key = uuids[0];
+      if ( this.join(target, "linkInBin", key) || this.join(target, "linkGone", key) ) continue;
+      if ( await this.#isThere(uuids) ) continue;
+      const missing = uuids.map(uuid => this.world.inBin(uuid)).find(Boolean) ?? null;
+      const linkType = key.split(".").at(-2);
+      if ( !missing ) this.problem(target, "linkGone", key, { linkType });
+      else {
+        const choice = this.problem(target, "linkInBin", key, {
+          choices: ["restore", "without"], fallback: "restore", missing, linkType
+        });
+        if ( choice === "restore" ) await this.add(missing);
+      }
+    }
+  }
+
+  /** Whether one of the documents exists, or will. */
+  async #isThere(uuids) {
+    for ( const uuid of uuids ) {
+      if ( this.selected.has(uuid) || this.items.get(uuid) ) return true;
+      if ( !this.there.has(uuid) ) this.there.set(uuid, await this.world.exists(uuid));
+      if ( this.there.get(uuid) ) return true;
+    }
+    return false;
   }
 
   /* -------------------------------------------- */
@@ -160,6 +208,7 @@ class Plan {
   async #parent(uuid, target) {
     if ( await this.world.exists(uuid) ) return "there";
     let parent = this.items.get(uuid) ?? null;
+    if ( parent ) this.join(target, "parentInBin", uuid);
     if ( !this.items.has(uuid) ) {
       let found = this.selected.get(uuid);
       if ( !found ) {
@@ -187,6 +236,7 @@ class Plan {
     // A selected folder goes first. If it is restored as a copy, its contents go into the copy.
     if ( !this.items.has(uuid) && this.selected.has(uuid) ) await this.add(this.selected.get(uuid));
     let folder = this.items.get(uuid) ?? null;
+    if ( folder ) this.join(item.target, "folderInBin", uuid);
     if ( !folder && !movedOut && await this.world.exists(uuid) ) return;
 
     if ( !folder && !this.items.has(uuid) ) {
@@ -256,7 +306,7 @@ class Plan {
       }
       steps.get(key).docs.push({
         entryId: item.target.entryId, index: item.target.record.index, uuid: item.target.record.uuid,
-        name: item.target.record.name, id: item.id, copy: item.copy, needs: item.needs,
+        name: item.target.record.name, bytes: item.target.record.bytes ?? 0, id: item.id, copy: item.copy, needs: item.needs,
         ...("folder" in item ? { folder: item.folder } : {})
       });
     }

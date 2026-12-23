@@ -1,5 +1,6 @@
 import { EARLIEST_DATE, MODULE_ID } from "../constants.mjs";
 import { applyRestored } from "./database.mjs";
+import { decode, encode } from "./format.mjs";
 
 /**
  * Entries in a world compendium: on the server, shared by all GMs. The only file that talks to that compendium.
@@ -22,8 +23,9 @@ export const BIN_PACK = `world.${PACK_NAME}`;
 const TIMEOUT = 30_000;
 const CHARACTERS_PER_MS = 100;
 
-/** The server cuts the connection at messages of 100 MB, and the data grows a bit on its way. */
+/** The server cuts the connection at messages of 100 MB. The first limit is in characters, the second in bytes sent. */
 const LARGEST = 50_000_000;
+const LARGEST_SENT = 90_000_000;
 
 /**
  * Hide the compendium in Foundry's interface while the module is active. It shows nothing useful there, and is easily
@@ -52,7 +54,7 @@ const CREATED_FIELD = "_stats.createdTime";
 
 const read = data => {
   try {
-    const entry = JSON.parse(foundry.utils.getProperty(data, ENTRY_FIELD));
+    const entry = decode(JSON.parse(foundry.utils.getProperty(data, ENTRY_FIELD)));
     if ( entry.deletedAt < EARLIEST_DATE ) {
       entry.deletedAt = foundry.utils.getProperty(data, CREATED_FIELD) ?? entry.deletedAt;
     }
@@ -61,6 +63,8 @@ const read = data => {
     return null; // Not from this module: somebody put a journal entry into the compendium
   }
 };
+
+const write = entry => JSON.stringify(encode(entry));
 
 export class WorldStore {
   /** The documents' data of the entry read last: a restore asks for one record after the other. */
@@ -72,7 +76,7 @@ export class WorldStore {
 
   /** Whether an entry can be sent to the server at all. */
   fits(entry) {
-    return entry.bytes <= LARGEST;
+    return (entry.bytes <= LARGEST) && ((entry.sent ?? 0) <= LARGEST_SENT);
   }
 
   /* -------------------------------------------- */
@@ -113,7 +117,7 @@ export class WorldStore {
     const data = {
       _id: entry.id,
       name: new Date(entry.deletedAt).toISOString(), // Every user gets the names in a compendium: give nothing away
-      flags: { [MODULE_ID]: { entry: JSON.stringify(entry) } },
+      flags: { [MODULE_ID]: { entry: write(entry) } },
       pages: [{ name: "data", type: "text", flags: { [MODULE_ID]: { payloads } } }]
     };
     try {
@@ -130,17 +134,17 @@ export class WorldStore {
 
   /**
    * Mark records as restored. Removes the entry once all of its records are. Until then their data stays, because
-   * changing it would mean sending all of it again.
+   * changing it would mean sending all of it again. It also still counts for the size of the bin.
    * @returns {Promise<object|null>}   The entry as it is now, or null if it is gone
    */
   async markRestored(id, indexes) {
     const entry = await this.get(id);
     if ( !entry ) return null;
-    if ( !applyRestored(entry, indexes) ) {
+    if ( !applyRestored(entry, indexes, { freesData: false }) ) {
       await this.remove([id]);
       return null;
     }
-    await this.#change("update", { updates: [{ _id: id, flags: { [MODULE_ID]: { entry: JSON.stringify(entry) } } }] });
+    await this.#change("update", { updates: [{ _id: id, flags: { [MODULE_ID]: { entry: write(entry) } } }] });
     return entry;
   }
 

@@ -11,16 +11,21 @@
     "UsageOne": "1 Eintrag · {size}",
     "Checked": "{count} ausgewählt",
     "CheckAll": "Alle auswählen",
+    "CheckShown": "Alle angezeigten Einträge auswählen",
     "CheckEntry": "{name} auswählen",
     "RestoreEntry": "{name} wiederherstellen",
     "NoMatch": "Nichts passt zur Suche.",
+    "Loading": "Wird geladen …",
+    "Unavailable": "Die gespeicherten Daten lassen sich gerade nicht lesen. Versuche es gleich noch einmal.",
     "Json": "Daten (JSON)",
     "JsonCut": "… Der Rest wird nicht angezeigt. „JSON kopieren“ kopiert alles.",
     "Copied": "JSON in die Zwischenablage kopiert.",
     "EmptyFolder": "Nur der Ordner selbst wurde gelöscht. Sein Inhalt wurde verschoben, daher kommt der Ordner leer zurück.",
+    "ExistsAgain": "Ein Dokument mit dieser ID ist wieder vorhanden, vielleicht in einer anderen Fassung. Beim Wiederherstellen wirst du gefragt, was geschehen soll.",
     "Trouble": {
       "browser": "Der Papierkorb kann gelöschte Dokumente gerade nicht in der Welt speichern. Sie bleiben in diesem Browser, bis es wieder funktioniert.",
-      "memory": "Der Papierkorb kann gelöschte Dokumente nicht speichern. Was jetzt gelöscht wird, lässt sich nur wiederherstellen, bis dieser Tab neu geladen oder geschlossen wird."
+      "memory": "Der Papierkorb kann gelöschte Dokumente nicht speichern. Was jetzt gelöscht wird, lässt sich nur wiederherstellen, bis dieser Tab neu geladen oder geschlossen wird.",
+      "unreadable": "Der Papierkorb kann gerade nicht alle Einträge lesen, daher fehlen hier vielleicht welche. Öffne dieses Fenster erneut, um es noch einmal zu versuchen."
     },
     "OnlyHere": "Nur in diesem Browser",
     "Empty": {
@@ -59,13 +64,16 @@
       "Many": "{count} Einträge aus dem Papierkorb entfernen?",
       "All": "Alle {count} Einträge aus dem Papierkorb entfernen, auch die von der Suche ausgeblendeten?",
       "Final": "Was hier entfernt wird, lässt sich nicht mehr wiederherstellen.",
-      "FinalShared": "Was hier entfernt wird, lässt sich nicht mehr wiederherstellen, auch nicht von anderen SLs."
+      "FinalShared": "Was hier entfernt wird, lässt sich nicht mehr wiederherstellen, auch nicht von anderen SLs.",
+      "Failed": "Nicht alles ließ sich aus dem Papierkorb entfernen. Einzelheiten stehen in der Konsole.",
+      "Busy": "Was gerade wiederhergestellt wird, bleibt im Papierkorb."
     },
     "Report": {
       "One": "„{name}“ wurde wiederhergestellt.",
       "All": "{count} Dokumente wurden wiederhergestellt.",
       "Partly": "{restored} Dokumente wurden wiederhergestellt, {failed} nicht: {reason} Einzelheiten stehen in der Konsole.",
-      "None": "Nichts wurde wiederhergestellt: {reason} Alles ist noch im Papierkorb, Einzelheiten stehen in der Konsole."
+      "None": "Nichts wurde wiederhergestellt: {reason} Alles ist noch im Papierkorb, Einzelheiten stehen in der Konsole.",
+      "NotCleared": "Die wiederhergestellten Dokumente ließen sich nicht aus dem Papierkorb nehmen. Du kannst ihre Einträge von Hand entfernen."
     },
     "Reason": {
       "Refused": "Foundry, das Spielsystem oder ein Modul hat das Erstellen abgelehnt.",
@@ -106,6 +114,16 @@
         "Title": "Ordner nicht mehr vorhanden",
         "Text": "Den Ordner dieser Dokumente gibt es nicht mehr. Sie werden auf der obersten Ebene abgelegt."
       },
+      "linkInBin": {
+        "Title": "{link} „{name}“ wurde auch gelöscht",
+        "Text": "Diese Dokumente verweisen auf „{name}“, das ebenfalls im Papierkorb liegt. Ohne es funktionieren sie vielleicht nicht wie zuvor.",
+        "restore": "Auch „{name}“ wiederherstellen",
+        "without": "Ohne es wiederherstellen"
+      },
+      "linkGone": {
+        "Title": "{link} nicht mehr vorhanden",
+        "Text": "Diese Dokumente verweisen auf ein Dokument, das es nicht mehr gibt und das nicht im Papierkorb liegt. Sie werden wiederhergestellt, funktionieren aber vielleicht nicht wie zuvor."
+      },
       "packMissing": {
         "Title": "Kompendium „{pack}“ fehlt",
         "Text": "Das Kompendium wurde gelöscht, oder sein Modul ist ausgeschaltet.",
@@ -129,13 +147,14 @@
       "actors": "Akteure und Gegenstände",
       "scenes": "Szenen und ihr Inhalt",
       "journals": "Journale",
-      "tables": "Tabellen und Karten",
+      "tables": "Tabellen und Kartenstapel",
       "audio": "Audio",
       "macros": "Makros",
       "folders": "Ordner",
       "other": "Abenteuer und Sonstiges",
       "combat": "Kampf",
       "effects": "Aktive Effekte",
+      "cards": "Einzelne Karten",
       "chat": "Chatnachrichten"
     },
     "Settings": {
